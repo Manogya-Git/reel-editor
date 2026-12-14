@@ -9,6 +9,7 @@ Flow:
 """
 
 import io
+import json
 import os
 import re
 import shutil
@@ -100,8 +101,8 @@ def find_ffmpeg() -> str:
     )
 
 
-def download_reel(url: str, folder: Path) -> Path:
-    """Run yt-dlp to download the reel."""
+def download_reel(url: str, folder: Path) -> tuple[Path, str]:
+    """Download a reel and return its source path and description."""
     search_dirs = [YTDLP_DIR] if YTDLP_DIR else [BASE.parent, BASE]
     binary = next(
         (directory / name for directory in search_dirs if directory
@@ -113,12 +114,20 @@ def download_reel(url: str, folder: Path) -> Path:
         searched = ", ".join(str(directory) for directory in search_dirs if directory)
         raise RuntimeError(f"yt-dlp was not found. Searched: {searched}. Set YTDLP_DIR to its folder.")
 
-    cmd = [str(binary), "-P", str(folder), "-o", "input_%(autonumber)s.%(ext)s", url]
+    cmd = [str(binary), "--write-info-json", "-P", str(folder), "-o", "input_%(autonumber)s.%(ext)s", url]
     result = subprocess.run(cmd, cwd=binary.parent, capture_output=True, text=True)
     src = find_source(folder)
     if result.returncode != 0 or not src:
         raise RuntimeError("Could not download that link. " + result.stderr.strip()[-300:])
-    return src
+    description = ""
+    info_path = src.with_suffix(".info.json")
+    if info_path.is_file():
+        try:
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+            description = str(info.get("description") or "")
+        except (OSError, json.JSONDecodeError):
+            pass
+    return src, description
 
 
 def get_system_font(bold: bool = True, family: str = "sans-serif") -> str:
@@ -579,10 +588,10 @@ def load():
     folder = WORK / job
     folder.mkdir()
     try:
-        download_reel(url, folder)
+        _src, description = download_reel(url, folder)
     except Exception as e:
         return jsonify(error=str(e)), 500
-    return jsonify(job=job)
+    return jsonify(job=job, description=description)
 
 
 @app.get("/source/<job>")

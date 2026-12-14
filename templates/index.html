@@ -576,6 +576,15 @@
     <!-- Right Column: Controls -->
     <div class="controls">
 
+      <div class="card" id="descriptionCard">
+        <div class="card-title">Video Description</div>
+        <textarea id="videoDescription" rows="5" readonly aria-label="Video description" placeholder="The video description will appear here after loading."></textarea>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-small" id="copyDescriptionBtn" disabled>Copy description</button>
+          <span class="hint" id="descriptionStatus" aria-live="polite"></span>
+        </div>
+      </div>
+
       <!-- Card 1: Video Crop & Free Sizing -->
       <div class="card card-selected" id="videoCard">
         <div class="card-title">
@@ -2440,6 +2449,9 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong");
       job = data.job;
+      $("videoDescription").value = data.description || "";
+      $("copyDescriptionBtn").disabled = !data.description;
+      $("descriptionStatus").textContent = data.description ? "" : "No description was provided.";
       vid.src = `/source/${job}`;
       blurPreview.src = `/source/${job}`;
       $("editor").hidden = false;
@@ -2463,6 +2475,26 @@
       setStatus(err.message, true);
     } finally {
       $("load").disabled = false;
+    }
+  });
+
+  $("copyDescriptionBtn").addEventListener("click", async () => {
+    const field = $("videoDescription");
+    if (!field.value) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(field.value);
+      } else {
+        field.focus();
+        field.select();
+        if (!document.execCommand("copy")) throw new Error("Copy failed");
+        field.setSelectionRange(0, 0);
+      }
+      $("descriptionStatus").textContent = "Copied!";
+    } catch (_err) {
+      field.focus();
+      field.select();
+      $("descriptionStatus").textContent = "Select the text and copy it manually.";
     }
   });
 
