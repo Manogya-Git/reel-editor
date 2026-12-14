@@ -1,0 +1,3083 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reel Editor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f5f5f7; margin: 0; padding: 24px; color: #1d1d1f; }
+    main { max-width: 960px; margin: 0 auto; background: #fff; padding: 28px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,.08); }
+    [hidden] { display: none !important; }
+
+    h1 { margin: 0 0 16px; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; }
+    .row { display: flex; gap: 10px; }
+    input[type=text] { flex: 1; min-width: 0; padding: 12px 14px; font-size: 1rem; border: 1px solid #c7c7cc; border-radius: 10px; outline: none; transition: border-color .15s; }
+    input[type=text]:focus { border-color: #0071e3; box-shadow: 0 0 0 3px rgba(0,113,227,0.15); }
+    button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 12px 20px; font-size: 1rem; font-weight: 500; border: 0; border-radius: 10px; background: #0071e3; color: #fff; text-decoration: none; cursor: pointer; transition: background .15s, transform .05s; }
+    button:hover:not(:disabled), .btn:hover:not(:disabled) { background: #0077ed; }
+    button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { background: #9ec5f0; cursor: wait; }
+    .btn-secondary { background: #e5e5ea; color: #1d1d1f; }
+    .btn-secondary:hover:not(:disabled) { background: #d1d1d6; }
+    .btn-ghost { background: transparent; color: #6e6e73; border: 1px solid #d1d1d6; }
+    .btn-ghost:hover:not(:disabled) { background: #f2f2f7; color: #1d1d1f; }
+    .btn-ghost-danger { background: transparent; color: #ff3b30; border: 1px solid #ffb3b0; }
+    .btn-ghost-danger:hover:not(:disabled) { background: #fff2f2; color: #d70015; border-color: #ff3b30; }
+    .btn-danger { background: #ff3b30; color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #d70015; }
+    .btn-small { padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; }
+
+    #status { margin-top: 14px; min-height: 1.2em; font-size: 0.95rem; }
+    .error { color: #c62828; font-weight: 500; }
+
+    #editor { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 24px; align-items: flex-start; }
+
+    /* Stage Column */
+    .stage-column { display: flex; flex-direction: column; gap: 10px; flex: none; width: 300px; }
+
+    /* Layer Tabs */
+    .layer-bar {
+      display: flex;
+      background: #e5e5ea;
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+      user-select: none;
+    }
+    .layer-tab {
+      flex: 1;
+      padding: 7px 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 0;
+      background: transparent;
+      color: #6e6e73;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all .15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .layer-tab:hover { color: #1d1d1f; }
+    .layer-tab.active {
+      background: #fff;
+      color: #0071e3;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    }
+
+    /* The 9:16 preview stage */
+    #stage {
+      position: relative;
+      width: 300px;
+      aspect-ratio: 9 / 16;
+      background: #000;
+      overflow: hidden;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      user-select: none;
+    }
+    .blur-preview { position: absolute; inset: -5%; width: 110%; height: 110%; object-fit: cover; filter: blur(5px); display: none; pointer-events: none; }
+
+    /* Stage elements: Video, Image, Text */
+    .stage-box, .video-box, .image-box, .text-box {
+      position: absolute;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      border: 1.5px dashed transparent;
+      border-radius: 4px;
+      transition: border-color .15s;
+    }
+    .video-box { z-index: 5; }
+    .image-box { z-index: 20; }
+    .text-box { z-index: 30; display: flex; align-items: center; justify-content: center; }
+
+    .video-box:hover, .image-box:hover, .text-box:hover {
+      border-color: rgba(0, 113, 227, 0.5);
+    }
+    .video-box.active {
+      border-color: rgba(0, 113, 227, 0.95);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 2px 10px rgba(0, 0, 0, 0.35);
+      z-index: 10;
+    }
+    .image-box.active {
+      border-color: rgba(0, 113, 227, 0.95);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+      z-index: 40;
+    }
+    .text-box.active {
+      border-color: rgba(0, 113, 227, 0.95);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+      z-index: 45;
+    }
+    .video-box.dragging, .image-box.dragging, .text-box.dragging {
+      cursor: grabbing;
+      box-shadow: 0 0 0 2px #0071e3, 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .video-box.resizing, .image-box.resizing, .text-box.resizing {
+      box-shadow: 0 0 0 2px #0071e3, 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .video-clip, .image-clip {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+      border-radius: 3px;
+      pointer-events: none;
+    }
+    #vid, .image-clip img {
+      position: absolute;
+      pointer-events: none;
+      -webkit-user-drag: none;
+      user-select: none;
+      display: block;
+    }
+
+    /* Text box inside stage */
+    .text-content-wrapper {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 6px;
+      border-radius: 4px;
+      overflow: hidden;
+      pointer-events: auto;
+    }
+    .text-display {
+      width: 100%;
+      outline: none;
+      word-break: break-word;
+      line-height: 1.25;
+      user-select: text;
+      cursor: text;
+      font-weight: bold;
+    }
+
+    /* 8 Free Resize Handles */
+    .handle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: #ffffff;
+      border: 1.5px solid #0071e3;
+      border-radius: 2px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      z-index: 60;
+      display: none;
+    }
+    .video-box.active .vhandle { display: block; }
+    .image-box.active .lhandle { display: block; }
+    .text-box.active .thandle { display: block; }
+
+    .handle::after { content: ""; position: absolute; inset: -6px; }
+    .handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    .handle-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .handle-n  { top: -6px; left: calc(50% - 5px); cursor: ns-resize; }
+    .handle-s  { bottom: -6px; left: calc(50% - 5px); cursor: ns-resize; }
+    .handle-w  { top: calc(50% - 5px); left: -6px; cursor: ew-resize; }
+    .handle-e  { top: calc(50% - 5px); right: -6px; cursor: ew-resize; }
+
+    /* Remove bubble button */
+    .element-remove-bubble {
+      position: absolute;
+      top: -11px;
+      right: -11px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ff3b30;
+      color: #fff;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: bold;
+      line-height: 1;
+      padding: 0;
+      z-index: 70;
+      transition: transform .1s, background .15s;
+    }
+    .element-remove-bubble:hover {
+      background: #d70015;
+      transform: scale(1.15);
+    }
+    .image-box.active .element-remove-bubble,
+    .text-box.active .element-remove-bubble {
+      display: flex;
+    }
+
+    /* Controls Column */
+    .controls { flex: 1; min-width: 310px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: #fbfbfd; border: 1px solid #d2d2d7; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; transition: border-color .15s, box-shadow .15s; }
+    .card.card-selected { border-color: #0071e3; box-shadow: 0 0 0 1px #0071e3; }
+    .card-title { font-weight: 600; font-size: 1.05rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+
+    .size-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .slider-group { display: flex; flex-direction: column; gap: 4px; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 0.82rem; color: #6e6e73; font-weight: 500; }
+    input[type=range] { width: 100%; accent-color: #0071e3; cursor: pointer; margin: 4px 0; }
+
+    .btn-toggle {
+      background: #f2f2f7;
+      color: #3a3a3c;
+      border: 1px solid #d1d1d6;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-toggle:hover { background: #e5e5ea; }
+    .btn-toggle.active {
+      background: #0071e3;
+      color: #fff;
+      border-color: #0071e3;
+    }
+
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .hint { font-size: 0.82rem; color: #6e6e73; margin: 0; line-height: 1.35; }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      background: #e5e5ea;
+      color: #3a3a3c;
+    }
+    .badge-active { background: #e1f0ff; color: #0071e3; }
+    .badge-removed { background: #ffebeb; color: #ff3b30; }
+
+    /* Layer Item Chips Tray */
+    .layer-tray {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-height: 130px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    .layer-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      background: #f2f2f7;
+      border: 1.5px solid #d1d1d6;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 500;
+      transition: all .15s;
+      user-select: none;
+    }
+    .layer-chip:hover { background: #e5e5ea; }
+    .layer-chip.active {
+      background: #e8f2ff;
+      border-color: #0071e3;
+      color: #0071e3;
+      font-weight: 600;
+    }
+    .layer-chip-thumb {
+      width: 18px;
+      height: 18px;
+      object-fit: cover;
+      border-radius: 3px;
+    }
+    .layer-chip-del {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      color: #8e8e93;
+      font-size: 13px;
+      font-weight: bold;
+      line-height: 1;
+      transition: all .1s;
+    }
+    .layer-chip-del:hover {
+      color: #ff3b30;
+      background: rgba(255, 59, 48, 0.12);
+    }
+
+    /* Color dots */
+    .color-swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .color-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #e5e5ea;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      cursor: pointer;
+      transition: transform .1s, border-color .15s;
+      padding: 0;
+    }
+    .color-dot:hover { transform: scale(1.15); }
+    .color-dot.active { border-color: #0071e3; box-shadow: 0 0 0 2px #0071e3; }
+
+    /* Button icon group */
+    .btn-group {
+      display: inline-flex;
+      background: #e5e5ea;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .btn-group-item {
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 0;
+      background: transparent;
+      color: #6e6e73;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-group-item:hover { color: #1d1d1f; }
+    .btn-group-item.active {
+      background: #fff;
+      color: #0071e3;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    /* Upload Box */
+    .upload { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px; border: 2px dashed #c7c7cc; border-radius: 10px; cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+    .upload:hover, .upload.over { border-color: #0071e3; background: #f0f7ff; }
+    .upload input { display: none; }
+    .upload span { font-weight: 500; font-size: 0.95rem; }
+    .upload small { color: #6e6e73; font-size: 0.8rem; margin-top: 2px; }
+
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; font-weight: 500; }
+    select, input[type=number], input[type=color] { padding: 10px 12px; font-size: 0.95rem; border: 1px solid #c7c7cc; border-radius: 8px; background: #fff; outline: none; }
+    input[type=color] { height: 40px; padding: 2px 4px; cursor: pointer; }
+
+    /* Modals */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+    }
+    .modal-content {
+      position: relative;
+      background: #fff;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+      z-index: 1001;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid #e5e5ea;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .close-btn { background: none; border: 0; font-size: 1.5rem; line-height: 1; color: #8e8e93; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+    .close-btn:hover { color: #1d1d1f; background: #f2f2f7; }
+    .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #e5e5ea; background: #fbfbfd; }
+
+    .crop-presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .preset-label { font-size: 0.85rem; font-weight: 500; color: #6e6e73; margin-right: 4px; }
+    .preset-btn {
+      background: #f2f2f7;
+      border: 1px solid #d1d1d6;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      color: #3a3a3c;
+      transition: all .15s;
+    }
+    .preset-btn:hover { background: #e5e5ea; }
+    .preset-btn.active { background: #0071e3; color: #fff; border-color: #0071e3; }
+
+    .cropper-wrapper {
+      position: relative;
+      background: #1c1c1e;
+      border-radius: 10px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 280px;
+      overflow: hidden;
+      user-select: none;
+    }
+    #cropStage, #videoCropStage {
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+    #cropImg, #videoCropPlayer {
+      display: block;
+      pointer-events: none;
+      -webkit-user-drag: none;
+      user-select: none;
+    }
+    .crop-box {
+      position: absolute;
+      border: 2px solid #0071e3;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+      cursor: move;
+      touch-action: none;
+    }
+    .crop-grid-h1, .crop-grid-h2, .crop-grid-v1, .crop-grid-v2 {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .crop-grid-h1 { top: 33.333%; left: 0; right: 0; height: 1px; }
+    .crop-grid-h2 { top: 66.666%; left: 0; right: 0; height: 1px; }
+    .crop-grid-v1 { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+    .crop-grid-v2 { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+    .crop-handle {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #fff;
+      border: 2px solid #0071e3;
+      border-radius: 2px;
+      z-index: 20;
+    }
+    .crop-handle::after { content: ""; position: absolute; inset: -8px; }
+    .crop-handle-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .crop-handle-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    .crop-handle-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .crop-handle-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .crop-handle-n  { top: -6px; left: calc(50% - 6px); cursor: ns-resize; }
+    .crop-handle-s  { bottom: -6px; left: calc(50% - 6px); cursor: ns-resize; }
+    .crop-handle-w  { top: calc(50% - 6px); left: -6px; cursor: ew-resize; }
+    .crop-handle-e  { top: calc(50% - 6px); right: -6px; cursor: ew-resize; }
+
+    .crop-stats {
+      font-size: 0.85rem;
+      color: #6e6e73;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px;
+    }
+    .video-scrub-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f2f2f7;
+      padding: 8px 12px;
+      border-radius: 8px;
+    }
+    @media (max-width: 700px) {
+      body { padding: 10px; }
+      main { padding: 16px; border-radius: 12px; }
+      #editor { gap: 18px; }
+      .stage-column { width: min(100%, 360px); margin-inline: auto; }
+      #stage { width: 100%; }
+      .controls { min-width: 0; width: 100%; }
+      .card { padding: 14px; }
+      .row { flex-direction: column; }
+      .row button { width: 100%; }
+      .layer-tab { font-size: .76rem; padding: 8px 4px; }
+      .modal { padding: 8px; }
+      .modal-content { max-height: 96dvh; }
+      .modal-body { padding: 12px; }
+      .cropper-wrapper { min-height: 180px; padding: 8px; }
+      button, .btn { min-height: 42px; }
+      .btn-small, .layer-tab, .btn-toggle, .preset-btn { min-height: 36px; }
+    }
+    @media (max-width: 380px) {
+      body { padding: 6px; }
+      main { padding: 12px; }
+      .layer-tab { font-size: .68rem; gap: 2px; }
+      .card-title { font-size: .95rem; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Reel Editor</h1>
+  <div class="row">
+    <input type="text" id="url" placeholder="Paste Instagram Reel link here" autocomplete="off">
+    <button id="load">Load video</button>
+  </div>
+  <div id="status"></div>
+
+  <div id="editor" hidden>
+    <!-- Left Column: Stage & Layer Switching -->
+    <div class="stage-column">
+      <div class="layer-bar">
+        <button type="button" class="layer-tab active" id="tabVideo">🎬 Video</button>
+        <button type="button" class="layer-tab" id="tabImages">🖼️ Images (<span id="imgTabCount">0</span>)</button>
+        <button type="button" class="layer-tab" id="tabText">✏️ Text (<span id="textTabCount">0</span>)</button>
+      </div>
+
+      <div id="stage">
+        <video id="blurPreview" class="blur-preview" autoplay muted loop playsinline></video>
+        <!-- Video Container on Stage -->
+        <div id="videoContainer" class="video-box active" title="Video: Drag to move. Drag 8 handles to resize freely. Double-click to crop.">
+          <div id="videoClip" class="video-clip">
+            <video id="vid" autoplay muted loop playsinline></video>
+          </div>
+          <!-- 8 Resize handles for video free sizing -->
+          <div class="handle vhandle handle-nw" data-vhandle="nw" title="Resize Top-Left"></div>
+          <div class="handle vhandle handle-n"  data-vhandle="n"  title="Resize Top"></div>
+          <div class="handle vhandle handle-ne" data-vhandle="ne" title="Resize Top-Right"></div>
+          <div class="handle vhandle handle-e"  data-vhandle="e"  title="Resize Right"></div>
+          <div class="handle vhandle handle-se" data-vhandle="se" title="Resize Bottom-Right"></div>
+          <div class="handle vhandle handle-s"  data-vhandle="s"  title="Resize Bottom"></div>
+          <div class="handle vhandle handle-sw" data-vhandle="sw" title="Resize Bottom-Left"></div>
+          <div class="handle vhandle handle-w"  data-vhandle="w"  title="Resize Left"></div>
+        </div>
+
+        <!-- Dynamic Image Containers are appended here -->
+        <div id="imageLayersGroup"></div>
+
+        <!-- Dynamic Text Containers are appended here -->
+        <div id="textLayersGroup"></div>
+      </div>
+    </div>
+
+    <!-- Right Column: Controls -->
+    <div class="controls">
+
+      <!-- Card 1: Video Crop & Free Sizing -->
+      <div class="card card-selected" id="videoCard">
+        <div class="card-title">
+          <span>🎬 Video Crop & Sizing</span>
+          <span id="videoCropStatusBadge" class="badge">Full Video</span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-small" id="openVideoCropBtn">
+            ✂️ Free Crop Video
+          </button>
+          <button type="button" class="btn btn-ghost btn-small" id="resetVideoCropBtn" style="display: none;">
+            ↺ Reset Crop
+          </button>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost btn-small" id="btnFitVideo" title="Fit proportionally inside canvas">Fit Canvas</button>
+          <button type="button" class="btn btn-ghost btn-small" id="btnFillVideo" title="Cover entire canvas">Fill Canvas</button>
+          <button type="button" class="btn btn-ghost btn-small" id="btnCenterVideo" title="Center video on stage">Center</button>
+          <button type="button" class="btn btn-ghost btn-small" id="resetVideoSizeBtn" title="Reset to standard fit">↺ Reset Size</button>
+        </div>
+
+        <div style="border-top: 1px solid #e5e5ea; margin: 2px 0;"></div>
+
+        <div class="btn-row" style="justify-content: space-between;">
+          <button type="button" class="btn-toggle active" id="toggleVideoRatioBtn">
+            <span id="vLockIcon">🔒</span> <span id="vLockText">Ratio: Locked</span>
+          </button>
+        </div>
+
+        <!-- Width & Height Sliders (Free Sizing) -->
+        <div class="size-row">
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Width</span>
+              <span id="videoWVal">100%</span>
+            </div>
+            <input type="range" id="videoWidthSlider" min="5" max="250" value="100" step="0.5">
+          </div>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Height</span>
+              <span id="videoHVal">100%</span>
+            </div>
+            <input type="range" id="videoHeightSlider" min="5" max="250" value="100" step="0.5">
+          </div>
+        </div>
+
+        <!-- Zoom / Size Slider -->
+        <div class="slider-group">
+          <div class="slider-head">
+            <span>Overall Scale / Zoom</span>
+            <span id="videoZoomVal">100%</span>
+          </div>
+          <input type="range" id="videoZoomSlider" min="10" max="250" value="100" step="1">
+        </div>
+
+        <!-- Position Sliders -->
+        <div class="size-row">
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Position X</span>
+              <span id="videoXVal">0%</span>
+            </div>
+            <input type="range" id="videoXSlider" min="-100" max="100" value="0" step="0.5">
+          </div>
+          <div class="slider-group">
+            <div class="slider-head">
+              <span>Position Y</span>
+              <span id="videoYVal">0%</span>
+            </div>
+            <input type="range" id="videoYSlider" min="-100" max="100" value="0" step="0.5">
+          </div>
+        </div>
+
+        <p class="hint">💡 <b>Video editing:</b> Click video to select it. Drag to move, or drag any of the 8 handles to resize width & height freely. Double-click to crop.</p>
+      </div>
+
+      <!-- Card 2: Multiple Images Management & Crop -->
+      <div class="card" id="imagesCard" style="display: none;">
+        <div class="card-title">
+          <span>🖼️ Images & Logos</span>
+          <span id="imgStatusBadge" class="badge">0 Images</span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-small" id="btnUploadImages">
+            ➕ Upload Images
+          </button>
+          <button type="button" class="btn btn-ghost btn-small" id="btnAddDefaultLogo">
+            + Default Logo
+          </button>
+          <input type="file" id="imagesFileInput" accept="image/png,image/gif,image/jpeg,image/webp" multiple hidden>
+        </div>
+
+        <!-- Drop area for images -->
+        <label class="upload" id="imagesUploadBox" for="imagesFileInput" style="margin-top: 4px;">
+          <span>Click or Drop Images Here</span>
+          <small>Upload multiple PNG, GIF, JPG or WebP</small>
+        </label>
+
+        <!-- Images layer tray -->
+        <div id="imagesTray" class="layer-tray" style="display: none;"></div>
+
+        <!-- Empty notice -->
+        <div id="noImagesNotice" class="hint" style="text-align: center; padding: 12px; background: #f2f2f7; border-radius: 8px;">
+          No images added yet. Click <b>➕ Upload Images</b> or <b>+ Default Logo</b>.
+        </div>
+
+        <!-- Controls for the currently selected image -->
+        <div id="selectedImageControls" style="display: none;">
+          <div style="border-top: 1px solid #e5e5ea; margin: 4px 0 10px 0;"></div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-small" id="openImageCropBtn">
+              ✂️ Free Crop Image
+            </button>
+            <button type="button" class="btn btn-ghost btn-small" id="resetImageCropBtn" style="display: none;">
+              ↺ Reset Crop
+            </button>
+            <button type="button" class="btn btn-ghost-danger btn-small" id="removeSelectedImageBtn" title="Remove image">
+              🗑️ Remove Image
+            </button>
+          </div>
+
+          <div class="btn-row" style="justify-content: space-between; margin-top: 10px;">
+            <button type="button" class="btn-toggle active" id="toggleImageRatioBtn">
+              <span id="imgLockIcon">🔒</span> <span id="imgLockText">Ratio: Locked</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-small" id="resetImageSizeBtn" title="Reset to standard 22% width">
+              ↺ Reset Size
+            </button>
+          </div>
+
+          <!-- Width & Height Sliders -->
+          <div class="size-row" style="margin-top: 12px;">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Width</span>
+                <span id="imgWVal">22%</span>
+              </div>
+              <input type="range" id="imgWidthSlider" min="5" max="100" value="22" step="0.5">
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Height</span>
+                <span id="imgHVal">12%</span>
+              </div>
+              <input type="range" id="imgHeightSlider" min="3" max="100" value="12" step="0.5">
+            </div>
+          </div>
+
+          <!-- Position Sliders -->
+          <div class="size-row" style="margin-top: 8px;">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Position X</span>
+                <span id="imgXVal">74%</span>
+              </div>
+              <input type="range" id="imgXSlider" min="-20" max="120" value="74" step="0.5">
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Position Y</span>
+                <span id="imgYVal">3%</span>
+              </div>
+              <input type="range" id="imgYSlider" min="-20" max="120" value="3" step="0.5">
+            </div>
+          </div>
+
+          <label style="margin-top: 12px;">Image appears after (seconds)
+            <input type="number" id="imgDelay" value="0" min="0" max="60" step="0.1">
+          </label>
+        </div>
+      </div>
+
+      <!-- Card 3: Text Management & Styling -->
+      <div class="card" id="textCard" style="display: none;">
+        <div class="card-title">
+          <span>✏️ Text Boxes</span>
+          <span id="textStatusBadge" class="badge">0 Text Boxes</span>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="addTextBoxBtn" style="width: 100%;">
+          ➕ Add Text Box
+        </button>
+
+        <!-- Text boxes tray -->
+        <div id="textLayersTray" class="layer-tray" style="display: none;"></div>
+
+        <!-- Empty notice -->
+        <div id="noTextNotice" class="hint" style="text-align: center; padding: 12px; background: #f2f2f7; border-radius: 8px;">
+          No text boxes added yet. Click <b>➕ Add Text Box</b> above.
+        </div>
+
+        <!-- Selected text box controls -->
+        <div id="selectedTextControls" style="display: none;">
+          <div style="border-top: 1px solid #e5e5ea; margin: 4px 0 10px 0;"></div>
+
+          <label>Text Content
+            <textarea id="textContentInput" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid #c7c7cc; border-radius: 8px; font-size: 0.95rem; font-family: inherit; resize: vertical;" placeholder="Type text here..."></textarea>
+          </label>
+
+          <!-- Text Size Slider -->
+          <div style="margin-top: 10px;">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Text Size</span>
+                <span id="textSizeVal">22px</span>
+              </div>
+              <input type="range" id="textSizeSlider" min="10" max="64" value="22" step="1">
+            </div>
+          </div>
+
+          <!-- Color Picker & Swatches -->
+          <div style="margin-top: 10px;">
+            <div class="slider-head" style="margin-bottom: 6px;">
+              <span>Text Color</span>
+              <span id="textColorVal">#ffffff</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="color" id="textColorPicker" value="#ffffff" style="width: 40px; height: 32px; border: 0; padding: 0; background: transparent; cursor: pointer;">
+              <div class="color-swatches">
+                <button type="button" class="color-dot active" data-color="#ffffff" style="background: #ffffff;" title="White"></button>
+                <button type="button" class="color-dot" data-color="#ffe600" style="background: #ffe600;" title="Yellow"></button>
+                <button type="button" class="color-dot" data-color="#ff3b30" style="background: #ff3b30;" title="Red"></button>
+                <button type="button" class="color-dot" data-color="#000000" style="background: #000000;" title="Black"></button>
+                <button type="button" class="color-dot" data-color="#00e5ff" style="background: #00e5ff;" title="Cyan"></button>
+                <button type="button" class="color-dot" data-color="#76ff03" style="background: #76ff03;" title="Lime"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Alignment, Bold, Outline -->
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center;">
+            <div class="btn-group">
+              <button type="button" class="btn-group-item" id="btnAlignLeft" title="Align Left">Left</button>
+              <button type="button" class="btn-group-item active" id="btnAlignCenter" title="Align Center">Center</button>
+              <button type="button" class="btn-group-item" id="btnAlignRight" title="Align Right">Right</button>
+            </div>
+
+            <button type="button" class="btn-toggle active" id="toggleBoldBtn" title="Bold text" style="padding: 6px 12px;">
+              <b>B</b>
+            </button>
+
+            <button type="button" class="btn-toggle active" id="toggleOutlineBtn" title="Outline text for readability" style="padding: 6px 12px;">
+              Outline
+            </button>
+          </div>
+
+          <!-- Box Background -->
+          <label style="margin-top: 10px;">Box Background
+            <select id="textBgSelect">
+              <option value="transparent">Transparent (None)</option>
+              <option value="#00000099">Dark Translucent</option>
+              <option value="#000000">Solid Black</option>
+              <option value="#ffffffcc">White Translucent</option>
+              <option value="#ffe600">Yellow Banner</option>
+              <option value="#ff3b30">Red Banner</option>
+            </select>
+          </label>
+
+          <!-- Box Width & Height Sliders (Free Sizing) -->
+          <div class="size-row" style="margin-top: 10px;">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Box Width</span>
+                <span id="textWVal">80%</span>
+              </div>
+              <input type="range" id="textWidthSlider" min="15" max="100" value="80" step="1">
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Box Height</span>
+                <span id="textHVal">10%</span>
+              </div>
+              <input type="range" id="textHeightSlider" min="4" max="50" value="10" step="0.5">
+            </div>
+          </div>
+
+          <!-- Position Sliders -->
+          <div class="size-row" style="margin-top: 8px;">
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Position X</span>
+                <span id="textXVal">10%</span>
+              </div>
+              <input type="range" id="textXSlider" min="-20" max="120" value="10" step="0.5">
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>Position Y</span>
+                <span id="textYVal">35%</span>
+              </div>
+              <input type="range" id="textYSlider" min="-20" max="120" value="35" step="0.5">
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-top: 14px;">
+            <button type="button" class="btn btn-ghost-danger btn-small" id="removeSelectedTextBtn" style="width: 100%;">
+              🗑️ Remove Text Box
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Canvas, Background & Export -->
+      <div class="card">
+        <div class="card-title">
+          <span>🎨 Canvas & Background</span>
+        </div>
+
+        <label>Layout preset
+          <select id="mode">
+            <option value="fit">Fit: whole video centered, background around it</option>
+            <option value="crop">Fill: cover canvas</option>
+            <option value="custom">Custom: free size & placement</option>
+          </select>
+        </label>
+
+        <label>Background color
+          <input type="color" id="bg" value="#000000">
+        </label>
+
+        <label style="flex-direction:row; align-items:center; gap:8px;">
+          <input type="checkbox" id="blurBackground">
+          Use a blurred, full-screen copy of the video as the background
+        </label>
+        <label>Background blur
+          <input type="range" id="blurAmount" min="5" max="40" value="18" disabled>
+          <span class="hint">Higher values create a softer backdrop.</span>
+        </label>
+
+        <button id="export">Export video</button>
+        <a id="download" class="btn" hidden>Download video</a>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<!-- Video Free Crop Modal -->
+<div id="videoCropModal" class="modal" hidden>
+  <div class="modal-backdrop" id="videoModalBackdrop"></div>
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>✂️ Free Crop Video</h3>
+      <button type="button" class="close-btn" id="closeVideoCropModal" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="crop-presets" id="videoCropPresets">
+        <span class="preset-label">Aspect ratio:</span>
+        <button type="button" class="preset-btn active" data-vratio="free">Free Crop</button>
+        <button type="button" class="preset-btn" data-vratio="original">Original</button>
+        <button type="button" class="preset-btn" data-vratio="9:16">9:16 Reel</button>
+        <button type="button" class="preset-btn" data-vratio="1:1">1:1 Square</button>
+        <button type="button" class="preset-btn" data-vratio="4:3">4:3</button>
+        <button type="button" class="preset-btn" data-vratio="16:9">16:9</button>
+      </div>
+
+      <div class="cropper-wrapper" id="videoCropperWrapper">
+        <div id="videoCropStage">
+          <video id="videoCropPlayer" autoplay muted loop playsinline></video>
+          <div id="videoCropBox" class="crop-box">
+            <div class="crop-grid-h1"></div>
+            <div class="crop-grid-h2"></div>
+            <div class="crop-grid-v1"></div>
+            <div class="crop-grid-v2"></div>
+            <div class="crop-handle crop-handle-nw" data-vhandle="nw"></div>
+            <div class="crop-handle crop-handle-n"  data-vhandle="n"></div>
+            <div class="crop-handle crop-handle-ne" data-vhandle="ne"></div>
+            <div class="crop-handle crop-handle-e"  data-vhandle="e"></div>
+            <div class="crop-handle crop-handle-se" data-vhandle="se"></div>
+            <div class="crop-handle crop-handle-s"  data-vhandle="s"></div>
+            <div class="crop-handle crop-handle-sw" data-vhandle="sw"></div>
+            <div class="crop-handle crop-handle-w"  data-vhandle="w"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scrubber to choose video frame -->
+      <div class="video-scrub-bar">
+        <button type="button" class="btn btn-ghost btn-small" id="vPlayPauseBtn">⏸ Pause</button>
+        <input type="range" id="vScrubber" min="0" max="100" value="0" step="0.1" style="flex: 1;">
+        <span id="vTimeDisplay" style="font-size: 0.82rem; color: #6e6e73; min-width: 75px; text-align: right;">0:00 / 0:00</span>
+      </div>
+
+      <div class="crop-stats">
+        <span id="videoCropStatsText">Free crop: Drag any edge or corner freely</span>
+        <span id="videoCropDimensions">100% × 100%</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary btn-small" id="resetVideoCropBoxBtn">Reset to Full</button>
+      <div style="flex: 1;"></div>
+      <button type="button" class="btn btn-ghost" id="cancelVideoCropBtn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="applyVideoCropBtn">Apply Crop</button>
+    </div>
+  </div>
+</div>
+
+<!-- Image Free Crop Modal -->
+<div id="cropModal" class="modal" hidden>
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="cropModalTitle">✂️ Free Crop Image</h3>
+      <button type="button" class="close-btn" id="closeCropModal" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="crop-presets">
+        <span class="preset-label">Aspect ratio:</span>
+        <button type="button" class="preset-btn active" data-ratio="free">Free Crop</button>
+        <button type="button" class="preset-btn" data-ratio="original">Original</button>
+        <button type="button" class="preset-btn" data-ratio="1:1">1:1 Square</button>
+        <button type="button" class="preset-btn" data-ratio="4:3">4:3</button>
+        <button type="button" class="preset-btn" data-ratio="16:9">16:9</button>
+        <button type="button" class="preset-btn" data-ratio="9:16">9:16</button>
+      </div>
+
+      <div class="cropper-wrapper" id="cropperWrapper">
+        <div id="cropStage">
+          <img id="cropImg" src="" alt="crop image" draggable="false">
+          <div id="cropBox" class="crop-box">
+            <div class="crop-grid-h1"></div>
+            <div class="crop-grid-h2"></div>
+            <div class="crop-grid-v1"></div>
+            <div class="crop-grid-v2"></div>
+            <div class="crop-handle crop-handle-nw" data-handle="nw"></div>
+            <div class="crop-handle crop-handle-n"  data-handle="n"></div>
+            <div class="crop-handle crop-handle-ne" data-handle="ne"></div>
+            <div class="crop-handle crop-handle-e"  data-handle="e"></div>
+            <div class="crop-handle crop-handle-se" data-handle="se"></div>
+            <div class="crop-handle crop-handle-s"  data-handle="s"></div>
+            <div class="crop-handle crop-handle-sw" data-handle="sw"></div>
+            <div class="crop-handle crop-handle-w"  data-handle="w"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="crop-stats">
+        <span id="cropStatsText">Free crop: Drag any edge or corner freely</span>
+        <span id="cropDimensions">100% × 100%</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary btn-small" id="resetCropBoxBtn">Reset to Full</button>
+      <div style="flex: 1;"></div>
+      <button type="button" class="btn btn-ghost" id="cancelCropBtn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="applyCropBtn">Apply Crop</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), vid = $("vid"), blurPreview = $("blurPreview");
+  const videoContainer = $("videoContainer");
+  const imageLayersGroup = $("imageLayersGroup");
+  const textLayersGroup = $("textLayersGroup");
+  const statusBox = $("status");
+
+  // Layer Tab Buttons
+  const tabVideo = $("tabVideo"), tabImages = $("tabImages"), tabText = $("tabText");
+  const videoCard = $("videoCard"), imagesCard = $("imagesCard"), textCard = $("textCard");
+  const imgTabCount = $("imgTabCount"), textTabCount = $("textTabCount");
+
+  // Video Controls
+  const videoWidthSlider = $("videoWidthSlider"), videoHeightSlider = $("videoHeightSlider");
+  const videoWVal = $("videoWVal"), videoHVal = $("videoHVal");
+  const videoZoomSlider = $("videoZoomSlider"), videoZoomVal = $("videoZoomVal");
+  const videoXSlider = $("videoXSlider"), videoYSlider = $("videoYSlider");
+  const videoXVal = $("videoXVal"), videoYVal = $("videoYVal");
+  const toggleVideoRatioBtn = $("toggleVideoRatioBtn"), vLockIcon = $("vLockIcon"), vLockText = $("vLockText");
+  const videoCropStatusBadge = $("videoCropStatusBadge"), resetVideoCropBtn = $("resetVideoCropBtn");
+
+  // Images Controls
+  const btnUploadImages = $("btnUploadImages"), btnAddDefaultLogo = $("btnAddDefaultLogo");
+  const imagesFileInput = $("imagesFileInput"), imagesUploadBox = $("imagesUploadBox");
+  const imagesTray = $("imagesTray"), noImagesNotice = $("noImagesNotice");
+  const selectedImageControls = $("selectedImageControls"), imgStatusBadge = $("imgStatusBadge");
+  const openImageCropBtn = $("openImageCropBtn"), resetImageCropBtn = $("resetImageCropBtn");
+  const removeSelectedImageBtn = $("removeSelectedImageBtn");
+  const toggleImageRatioBtn = $("toggleImageRatioBtn"), imgLockIcon = $("imgLockIcon"), imgLockText = $("imgLockText");
+  const resetImageSizeBtn = $("resetImageSizeBtn");
+  const imgWidthSlider = $("imgWidthSlider"), imgHeightSlider = $("imgHeightSlider");
+  const imgWVal = $("imgWVal"), imgHVal = $("imgHVal");
+  const imgXSlider = $("imgXSlider"), imgYSlider = $("imgYSlider");
+  const imgXVal = $("imgXVal"), imgYVal = $("imgYVal");
+  const imgDelay = $("imgDelay");
+
+  // Text Controls
+  const addTextBoxBtn = $("addTextBoxBtn"), textLayersTray = $("textLayersTray");
+  const noTextNotice = $("noTextNotice"), selectedTextControls = $("selectedTextControls");
+  const textStatusBadge = $("textStatusBadge");
+  const textContentInput = $("textContentInput");
+  const textSizeSlider = $("textSizeSlider"), textSizeVal = $("textSizeVal");
+  const textColorPicker = $("textColorPicker"), textColorVal = $("textColorVal");
+  const btnAlignLeft = $("btnAlignLeft"), btnAlignCenter = $("btnAlignCenter"), btnAlignRight = $("btnAlignRight");
+  const toggleBoldBtn = $("toggleBoldBtn"), toggleOutlineBtn = $("toggleOutlineBtn");
+  const textBgSelect = $("textBgSelect");
+  const textWidthSlider = $("textWidthSlider"), textHeightSlider = $("textHeightSlider");
+  const textWVal = $("textWVal"), textHVal = $("textHVal");
+  const textXSlider = $("textXSlider"), textYSlider = $("textYSlider");
+  const textXVal = $("textXVal"), textYVal = $("textYVal");
+  const removeSelectedTextBtn = $("removeSelectedTextBtn");
+
+  let job = null;
+  let activeLayer = "video"; // "video" | "images" | "text"
+
+  // Video State
+  const videoPos = { x: 0, y: 0, w: 1.0, h: 1.0 };
+  let videoLockAspectRatio = true;
+  let videoCrop = { x: 0, y: 0, w: 1, h: 1 };
+  let isVideoCropped = false;
+
+  // Multiple Images State
+  let images = [];
+  let selectedImageId = null;
+
+  // Multiple Text Boxes State
+  let textItems = [];
+  let selectedTextId = null;
+
+  function setStatus(text, isError = false) {
+    statusBox.className = isError ? "error" : "";
+    statusBox.textContent = text;
+  }
+
+  function settingsChanged() {
+    $("download").hidden = true;
+  }
+
+  // Active Layer Selection
+  function selectLayer(name) {
+    activeLayer = name;
+    tabVideo.classList.toggle("active", name === "video");
+    tabImages.classList.toggle("active", name === "images");
+    tabText.classList.toggle("active", name === "text");
+
+    videoCard.style.display = name === "video" ? "" : "none";
+    videoCard.classList.toggle("card-selected", name === "video");
+
+    imagesCard.style.display = name === "images" ? "" : "none";
+    imagesCard.classList.toggle("card-selected", name === "images");
+
+    textCard.style.display = name === "text" ? "" : "none";
+    textCard.classList.toggle("card-selected", name === "text");
+
+    if (name === "video") {
+      videoContainer.classList.add("active");
+      deactivateAllImages();
+      deactivateAllTexts();
+    } else if (name === "images") {
+      videoContainer.classList.remove("active");
+      deactivateAllTexts();
+      if (selectedImageId && images.some(i => i.id === selectedImageId)) {
+        activateImage(selectedImageId);
+      } else if (images.length > 0) {
+        selectImage(images[0].id);
+      } else {
+        updateImagesUI();
+      }
+    } else if (name === "text") {
+      videoContainer.classList.remove("active");
+      deactivateAllImages();
+      if (selectedTextId && textItems.some(t => t.id === selectedTextId)) {
+        activateText(selectedTextId);
+      } else if (textItems.length > 0) {
+        selectText(textItems[0].id);
+      } else {
+        updateTextsUI();
+      }
+    }
+  }
+
+  tabVideo.addEventListener("click", () => selectLayer("video"));
+  tabImages.addEventListener("click", () => selectLayer("images"));
+  tabText.addEventListener("click", () => selectLayer("text"));
+
+  // =========================================================================
+  // VIDEO LOGIC: CLIPPING, PLACEMENT, FREE SIZING, FIT/FILL
+  // =========================================================================
+
+  function updateVideoClipping() {
+    const cw = Math.max(0.01, videoCrop.w);
+    const ch = Math.max(0.01, videoCrop.h);
+    vid.style.width = (100 / cw) + "%";
+    vid.style.height = (100 / ch) + "%";
+    vid.style.left = (-videoCrop.x / cw * 100) + "%";
+    vid.style.top = (-videoCrop.y / ch * 100) + "%";
+  }
+
+  function placeVideo() {
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+
+    videoPos.w = Math.max(0.04, videoPos.w);
+    videoPos.h = Math.max(0.04, videoPos.h);
+
+    videoContainer.style.left = (videoPos.x * 100) + "%";
+    videoContainer.style.top = (videoPos.y * 100) + "%";
+    videoContainer.style.width = (videoPos.w * 100) + "%";
+    videoContainer.style.height = (videoPos.h * 100) + "%";
+
+    updateVideoClipping();
+
+    const wPct = Math.round(videoPos.w * 1000) / 10;
+    const hPct = Math.round(videoPos.h * 1000) / 10;
+    const xPct = Math.round(videoPos.x * 1000) / 10;
+    const yPct = Math.round(videoPos.y * 1000) / 10;
+
+    videoWidthSlider.value = wPct;
+    videoHeightSlider.value = hPct;
+    videoXSlider.value = xPct;
+    videoYSlider.value = yPct;
+    videoWVal.textContent = wPct + "%";
+    videoHVal.textContent = hPct + "%";
+    videoXVal.textContent = xPct + "%";
+    videoYVal.textContent = yPct + "%";
+    videoZoomSlider.value = Math.round(videoPos.w * 100);
+    videoZoomVal.textContent = Math.round(videoPos.w * 100) + "%";
+  }
+
+  function getVideoEffectiveAspect() {
+    const nw = vid.videoWidth || 1080;
+    const nh = vid.videoHeight || 1920;
+    const cw = nw * (videoCrop.w || 1.0);
+    const ch = nh * (videoCrop.h || 1.0);
+    return Math.max(0.01, cw / Math.max(0.01, ch));
+  }
+
+  function fitVideoHeightToWidth() {
+    const stageAspect = 9 / 16;
+    const effAspect = getVideoEffectiveAspect();
+    videoPos.h = (videoPos.w * stageAspect) / effAspect;
+    placeVideo();
+  }
+
+  function fitVideoWidthToHeight() {
+    const stageAspect = 9 / 16;
+    const effAspect = getVideoEffectiveAspect();
+    videoPos.w = (videoPos.h * effAspect) / stageAspect;
+    placeVideo();
+  }
+
+  function fitVideoToCanvas() {
+    const stageAspect = 9 / 16;
+    const effAspect = getVideoEffectiveAspect();
+
+    if (effAspect <= stageAspect) {
+      videoPos.h = 1.0;
+      videoPos.w = (videoPos.h * effAspect) / stageAspect;
+    } else {
+      videoPos.w = 1.0;
+      videoPos.h = (videoPos.w * stageAspect) / effAspect;
+    }
+    videoPos.x = (1.0 - videoPos.w) / 2;
+    videoPos.y = (1.0 - videoPos.h) / 2;
+    placeVideo();
+    settingsChanged();
+  }
+
+  function fillVideoToCanvas() {
+    const stageAspect = 9 / 16;
+    const effAspect = getVideoEffectiveAspect();
+
+    if (videoLockAspectRatio) {
+      if (effAspect >= stageAspect) {
+        videoPos.h = 1.0;
+        videoPos.w = (videoPos.h * effAspect) / stageAspect;
+      } else {
+        videoPos.w = 1.0;
+        videoPos.h = (videoPos.w * stageAspect) / effAspect;
+      }
+      videoPos.x = (1.0 - videoPos.w) / 2;
+      videoPos.y = (1.0 - videoPos.h) / 2;
+    } else {
+      videoPos.w = 1.0;
+      videoPos.h = 1.0;
+      videoPos.x = 0;
+      videoPos.y = 0;
+    }
+    placeVideo();
+    settingsChanged();
+  }
+
+  function centerVideoOnCanvas() {
+    videoPos.x = (1.0 - videoPos.w) / 2;
+    videoPos.y = (1.0 - videoPos.h) / 2;
+    placeVideo();
+    settingsChanged();
+  }
+
+  $("btnFitVideo").addEventListener("click", fitVideoToCanvas);
+  $("btnFillVideo").addEventListener("click", fillVideoToCanvas);
+  $("btnCenterVideo").addEventListener("click", centerVideoOnCanvas);
+  $("resetVideoSizeBtn").addEventListener("click", fitVideoToCanvas);
+
+  toggleVideoRatioBtn.addEventListener("click", () => {
+    videoLockAspectRatio = !videoLockAspectRatio;
+    toggleVideoRatioBtn.classList.toggle("active", videoLockAspectRatio);
+    vLockIcon.textContent = videoLockAspectRatio ? "🔒" : "🔓";
+    vLockText.textContent = videoLockAspectRatio ? "Ratio: Locked" : "Ratio: Free Sizing";
+  });
+
+  videoWidthSlider.addEventListener("input", () => {
+    $("mode").value = "custom";
+    const prevW = videoPos.w;
+    videoPos.w = parseFloat(videoWidthSlider.value) / 100;
+    if (videoLockAspectRatio && prevW > 0) {
+      videoPos.h = videoPos.h * (videoPos.w / prevW);
+    }
+    placeVideo();
+    settingsChanged();
+  });
+
+  videoHeightSlider.addEventListener("input", () => {
+    $("mode").value = "custom";
+    const prevH = videoPos.h;
+    videoPos.h = parseFloat(videoHeightSlider.value) / 100;
+    if (videoLockAspectRatio && prevH > 0) {
+      videoPos.w = videoPos.w * (videoPos.h / prevH);
+    }
+    placeVideo();
+    settingsChanged();
+  });
+
+  videoZoomSlider.addEventListener("input", () => {
+    $("mode").value = "custom";
+    const scale = parseFloat(videoZoomSlider.value) / 100;
+    const effAspect = getVideoEffectiveAspect();
+    const stageAspect = 9 / 16;
+    videoPos.w = scale;
+    videoPos.h = (scale * stageAspect) / effAspect;
+    placeVideo();
+    settingsChanged();
+  });
+
+  videoXSlider.addEventListener("input", () => {
+    $("mode").value = "custom";
+    videoPos.x = parseFloat(videoXSlider.value) / 100;
+    placeVideo();
+    settingsChanged();
+  });
+
+  videoYSlider.addEventListener("input", () => {
+    $("mode").value = "custom";
+    videoPos.y = parseFloat(videoYSlider.value) / 100;
+    placeVideo();
+    settingsChanged();
+  });
+
+  function updateVideoCropBadge() {
+    isVideoCropped = !(videoCrop.x === 0 && videoCrop.y === 0 && videoCrop.w >= 0.999 && videoCrop.h >= 0.999);
+    if (isVideoCropped) {
+      videoCropStatusBadge.className = "badge badge-active";
+      videoCropStatusBadge.textContent = "✂️ Cropped";
+      resetVideoCropBtn.style.display = "inline-flex";
+    } else {
+      videoCropStatusBadge.className = "badge";
+      videoCropStatusBadge.textContent = "Full Video";
+      resetVideoCropBtn.style.display = "none";
+    }
+  }
+
+  resetVideoCropBtn.addEventListener("click", () => {
+    videoCrop = { x: 0, y: 0, w: 1, h: 1 };
+    updateVideoCropBadge();
+    if (videoLockAspectRatio) fitVideoHeightToWidth();
+    else placeVideo();
+    settingsChanged();
+    setStatus("Video crop reset to full.");
+  });
+
+  videoContainer.addEventListener("dblclick", e => {
+    e.stopPropagation();
+    openVideoCropper();
+  });
+
+  // =========================================================================
+  // MULTIPLE IMAGES LOGIC: UPLOAD, SELECTION, RESIZE, CROP, REMOVE
+  // =========================================================================
+
+  function updateImagesUI() {
+    const count = images.length;
+    imgTabCount.textContent = count;
+    imgStatusBadge.textContent = `${count} Image${count === 1 ? "" : "s"}`;
+    imgStatusBadge.className = count > 0 ? "badge badge-active" : "badge";
+
+    if (count === 0) {
+      imagesTray.style.display = "none";
+      noImagesNotice.style.display = "block";
+      selectedImageControls.style.display = "none";
+      selectedImageId = null;
+    } else {
+      imagesTray.style.display = "flex";
+      noImagesNotice.style.display = "none";
+      renderImagesTray();
+      if (!selectedImageId || !images.some(i => i.id === selectedImageId)) {
+        selectImage(images[0].id);
+      } else {
+        syncSelectedImageControls();
+      }
+    }
+  }
+
+  function renderImagesTray() {
+    imagesTray.innerHTML = "";
+    images.forEach((img, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "layer-chip" + (img.id === selectedImageId ? " active" : "");
+      chip.dataset.id = img.id;
+
+      const thumb = document.createElement("img");
+      thumb.className = "layer-chip-thumb";
+      thumb.src = img.url;
+
+      const label = document.createElement("span");
+      label.textContent = `Image ${idx + 1}`;
+
+      const del = document.createElement("span");
+      del.className = "layer-chip-del";
+      del.innerHTML = "&times;";
+      del.title = "Remove image";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeImage(img.id);
+      });
+
+      chip.appendChild(thumb);
+      chip.appendChild(label);
+      chip.appendChild(del);
+
+      chip.addEventListener("click", () => selectImage(img.id));
+      imagesTray.appendChild(chip);
+    });
+  }
+
+  function deactivateAllImages() {
+    images.forEach(img => {
+      if (img.element) img.element.classList.remove("active");
+    });
+  }
+
+  function activateImage(id) {
+    deactivateAllImages();
+    const img = images.find(i => i.id === id);
+    if (img && img.element) {
+      img.element.classList.add("active");
+    }
+    document.querySelectorAll("#imagesTray .layer-chip").forEach(c => {
+      c.classList.toggle("active", c.dataset.id === id);
+    });
+  }
+
+  function selectImage(id) {
+    selectedImageId = id;
+    selectLayer("images");
+    activateImage(id);
+    selectedImageControls.style.display = "block";
+    syncSelectedImageControls();
+  }
+
+  function placeImage(img) {
+    if (!img.element) return;
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+
+    img.w = Math.max(0.04, img.w);
+    img.h = Math.max(0.02, img.h);
+
+    img.element.style.left = (img.x * 100) + "%";
+    img.element.style.top = (img.y * 100) + "%";
+    img.element.style.width = (img.w * 100) + "%";
+    img.element.style.height = (img.h * 100) + "%";
+
+    // Crop clipping
+    const imgEl = img.element.querySelector("img");
+    if (imgEl) {
+      const cw = Math.max(0.01, img.crop.w);
+      const ch = Math.max(0.01, img.crop.h);
+      imgEl.style.width = (100 / cw) + "%";
+      imgEl.style.height = (100 / ch) + "%";
+      imgEl.style.left = (-img.crop.x / cw * 100) + "%";
+      imgEl.style.top = (-img.crop.y / ch * 100) + "%";
+    }
+
+    if (img.id === selectedImageId) {
+      syncSelectedImageControls();
+    }
+  }
+
+  function fitImageHeightToWidth(img) {
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+    const imgEl = img.element ? img.element.querySelector("img") : null;
+    const natW = (imgEl && imgEl.naturalWidth) ? imgEl.naturalWidth : 1;
+    const natH = (imgEl && imgEl.naturalHeight) ? imgEl.naturalHeight : 1;
+    const effectiveW = natW * img.crop.w;
+    const effectiveH = natH * img.crop.h;
+    const imageAspect = effectiveW / Math.max(1, effectiveH);
+    const stageAspect = s.width / s.height;
+    img.h = (img.w * stageAspect) / imageAspect;
+    placeImage(img);
+  }
+
+  function syncSelectedImageControls() {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+
+    const wPct = Math.round(img.w * 1000) / 10;
+    const hPct = Math.round(img.h * 1000) / 10;
+    const xPct = Math.round(img.x * 1000) / 10;
+    const yPct = Math.round(img.y * 1000) / 10;
+
+    imgWidthSlider.value = wPct;
+    imgHeightSlider.value = hPct;
+    imgXSlider.value = xPct;
+    imgYSlider.value = yPct;
+
+    imgWVal.textContent = wPct + "%";
+    imgHVal.textContent = hPct + "%";
+    imgXVal.textContent = xPct + "%";
+    imgYVal.textContent = yPct + "%";
+    imgDelay.value = img.delay || 0;
+
+    toggleImageRatioBtn.classList.toggle("active", img.lockAspectRatio);
+    imgLockIcon.textContent = img.lockAspectRatio ? "🔒" : "🔓";
+    imgLockText.textContent = img.lockAspectRatio ? "Ratio: Locked" : "Ratio: Free Sizing";
+
+    const isCropped = !(img.crop.x === 0 && img.crop.y === 0 && img.crop.w >= 0.999 && img.crop.h >= 0.999);
+    resetImageCropBtn.style.display = isCropped ? "inline-flex" : "none";
+  }
+
+  function createImageElement(img) {
+    const box = document.createElement("div");
+    box.className = "image-box stage-element";
+    box.dataset.id = img.id;
+    box.title = "Image: Drag to move. Drag 8 handles to resize freely. Double-click to crop.";
+
+    const bubble = document.createElement("button");
+    bubble.type = "button";
+    bubble.className = "element-remove-bubble";
+    bubble.title = "Remove image";
+    bubble.innerHTML = "&times;";
+
+    const clip = document.createElement("div");
+    clip.className = "image-clip";
+
+    const imgTag = document.createElement("img");
+    imgTag.src = img.url;
+    imgTag.draggable = false;
+    imgTag.alt = "layer image";
+
+    imgTag.addEventListener("load", () => {
+      if (img.lockAspectRatio) {
+        fitImageHeightToWidth(img);
+      }
+    });
+
+    clip.appendChild(imgTag);
+    box.appendChild(bubble);
+    box.appendChild(clip);
+
+    // 8 resize handles
+    const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+    handles.forEach(h => {
+      const hEl = document.createElement("div");
+      hEl.className = `handle lhandle handle-${h}`;
+      hEl.dataset.handle = h;
+      box.appendChild(hEl);
+    });
+
+    imageLayersGroup.appendChild(box);
+    img.element = box;
+    placeImage(img);
+  }
+
+  function addImageToState(imgData) {
+    const count = images.length;
+    const newImg = {
+      id: "img_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
+      filename: imgData.filename,
+      url: imgData.url,
+      name: imgData.name || "Image",
+      x: Math.max(0.05, 0.72 - (count * 0.04) % 0.4),
+      y: Math.max(0.02, 0.04 + (count * 0.04) % 0.3),
+      w: 0.22,
+      h: 0.124,
+      lockAspectRatio: true,
+      crop: { x: 0, y: 0, w: 1, h: 1 },
+      delay: 0,
+      element: null
+    };
+
+    images.push(newImg);
+    createImageElement(newImg);
+    updateImagesUI();
+    selectImage(newImg.id);
+    settingsChanged();
+    return newImg;
+  }
+
+  function removeImage(id) {
+    const idx = images.findIndex(i => i.id === id);
+    if (idx === -1) return;
+    const img = images[idx];
+    if (img.element && img.element.parentNode) {
+      img.element.parentNode.removeChild(img.element);
+    }
+    images.splice(idx, 1);
+    if (selectedImageId === id) {
+      selectedImageId = images.length > 0 ? images[Math.max(0, idx - 1)].id : null;
+    }
+    updateImagesUI();
+    settingsChanged();
+    setStatus("Image removed.");
+  }
+
+  async function uploadImages(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    setStatus(`Uploading ${fileList.length} image${fileList.length === 1 ? "" : "s"}…`);
+    const form = new FormData();
+    for (let i = 0; i < fileList.length; i++) {
+      form.append("images", fileList[i]);
+    }
+    try {
+      const res = await fetch("/upload-images", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      (data.images || []).forEach(imgData => {
+        addImageToState(imgData);
+      });
+      setStatus(`Added ${data.images.length} image${data.images.length === 1 ? "" : "s"}.`);
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  btnUploadImages.addEventListener("click", () => imagesFileInput.click());
+  imagesFileInput.addEventListener("change", e => {
+    uploadImages(e.target.files);
+    e.target.value = "";
+  });
+
+  btnAddDefaultLogo.addEventListener("click", () => {
+    addImageToState({
+      filename: "default",
+      url: "/logo?t=" + Date.now(),
+      name: "Default Logo"
+    });
+    setStatus("Default logo added.");
+  });
+
+  // Drag and drop images
+  imagesUploadBox.addEventListener("dragover", e => {
+    e.preventDefault();
+    imagesUploadBox.classList.add("over");
+  });
+  imagesUploadBox.addEventListener("dragleave", () => imagesUploadBox.classList.remove("over"));
+  imagesUploadBox.addEventListener("drop", e => {
+    e.preventDefault();
+    imagesUploadBox.classList.remove("over");
+    uploadImages(e.dataTransfer.files);
+  });
+
+  toggleImageRatioBtn.addEventListener("click", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.lockAspectRatio = !img.lockAspectRatio;
+    syncSelectedImageControls();
+  });
+
+  resetImageSizeBtn.addEventListener("click", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.w = 0.22;
+    fitImageHeightToWidth(img);
+    settingsChanged();
+  });
+
+  imgWidthSlider.addEventListener("input", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    const prevW = img.w;
+    img.w = parseFloat(imgWidthSlider.value) / 100;
+    if (img.lockAspectRatio && prevW > 0) {
+      img.h = img.h * (img.w / prevW);
+    }
+    placeImage(img);
+    settingsChanged();
+  });
+
+  imgHeightSlider.addEventListener("input", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    const prevH = img.h;
+    img.h = parseFloat(imgHeightSlider.value) / 100;
+    if (img.lockAspectRatio && prevH > 0) {
+      img.w = img.w * (img.h / prevH);
+    }
+    placeImage(img);
+    settingsChanged();
+  });
+
+  imgXSlider.addEventListener("input", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.x = parseFloat(imgXSlider.value) / 100;
+    placeImage(img);
+    settingsChanged();
+  });
+
+  imgYSlider.addEventListener("input", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.y = parseFloat(imgYSlider.value) / 100;
+    placeImage(img);
+    settingsChanged();
+  });
+
+  imgDelay.addEventListener("input", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.delay = parseFloat(imgDelay.value) || 0;
+    settingsChanged();
+  });
+
+  removeSelectedImageBtn.addEventListener("click", () => {
+    if (selectedImageId) removeImage(selectedImageId);
+  });
+
+  resetImageCropBtn.addEventListener("click", () => {
+    const img = images.find(i => i.id === selectedImageId);
+    if (!img) return;
+    img.crop = { x: 0, y: 0, w: 1, h: 1 };
+    if (img.lockAspectRatio) fitImageHeightToWidth(img);
+    else placeImage(img);
+    settingsChanged();
+    syncSelectedImageControls();
+    setStatus("Image crop reset to full.");
+  });
+
+  openImageCropBtn.addEventListener("click", () => {
+    if (selectedImageId) openCropper(selectedImageId);
+  });
+
+  // =========================================================================
+  // TEXT BOXES LOGIC: ADD, EDIT, STYLE, FREE RESIZE, REMOVE
+  // =========================================================================
+
+  function updateTextsUI() {
+    const count = textItems.length;
+    textTabCount.textContent = count;
+    textStatusBadge.textContent = `${count} Text Box${count === 1 ? "" : "es"}`;
+    textStatusBadge.className = count > 0 ? "badge badge-active" : "badge";
+
+    if (count === 0) {
+      textLayersTray.style.display = "none";
+      noTextNotice.style.display = "block";
+      selectedTextControls.style.display = "none";
+      selectedTextId = null;
+    } else {
+      textLayersTray.style.display = "flex";
+      noTextNotice.style.display = "none";
+      renderTextsTray();
+      if (!selectedTextId || !textItems.some(t => t.id === selectedTextId)) {
+        selectText(textItems[0].id);
+      } else {
+        syncSelectedTextControls();
+      }
+    }
+  }
+
+  function renderTextsTray() {
+    textLayersTray.innerHTML = "";
+    textItems.forEach((t, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "layer-chip" + (t.id === selectedTextId ? " active" : "");
+      chip.dataset.id = t.id;
+
+      const label = document.createElement("span");
+      const snippet = t.text.length > 14 ? t.text.substr(0, 14) + "…" : t.text;
+      label.textContent = `T: "${snippet || 'Empty'}"`;
+
+      const del = document.createElement("span");
+      del.className = "layer-chip-del";
+      del.innerHTML = "&times;";
+      del.title = "Remove text box";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeText(t.id);
+      });
+
+      chip.appendChild(label);
+      chip.appendChild(del);
+      chip.addEventListener("click", () => selectText(t.id));
+      textLayersTray.appendChild(chip);
+    });
+  }
+
+  function deactivateAllTexts() {
+    textItems.forEach(t => {
+      if (t.element) t.element.classList.remove("active");
+    });
+  }
+
+  function activateText(id) {
+    deactivateAllTexts();
+    const t = textItems.find(item => item.id === id);
+    if (t && t.element) {
+      t.element.classList.add("active");
+    }
+    document.querySelectorAll("#textLayersTray .layer-chip").forEach(c => {
+      c.classList.toggle("active", c.dataset.id === id);
+    });
+  }
+
+  function selectText(id) {
+    selectedTextId = id;
+    selectLayer("text");
+    activateText(id);
+    selectedTextControls.style.display = "block";
+    syncSelectedTextControls();
+  }
+
+  function placeText(t) {
+    if (!t.element) return;
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+
+    t.w = Math.max(0.1, t.w);
+    t.h = Math.max(0.03, t.h);
+
+    t.element.style.left = (t.x * 100) + "%";
+    t.element.style.top = (t.y * 100) + "%";
+    t.element.style.width = (t.w * 100) + "%";
+    t.element.style.height = (t.h * 100) + "%";
+
+    const wrapper = t.element.querySelector(".text-content-wrapper");
+    const display = t.element.querySelector(".text-display");
+
+    if (wrapper) {
+      wrapper.style.backgroundColor = t.bgColor;
+    }
+
+    if (display) {
+      display.innerText = t.text;
+      display.style.fontSize = t.fontSize + "px";
+      display.style.color = t.color;
+      display.style.textAlign = t.align;
+      display.style.fontWeight = t.bold ? "bold" : "normal";
+
+      if (t.outline) {
+        // High contrast outline
+        const c = t.color.replace("#", "");
+        const r = parseInt(c.substr(0,2), 16) || 255;
+        const g = parseInt(c.substr(2,2), 16) || 255;
+        const b = parseInt(c.substr(4,2), 16) || 255;
+        const isDark = (r*0.299 + g*0.587 + b*0.114) < 90;
+        const stroke = isDark ? "#ffffff" : "#000000";
+        display.style.textShadow = `-1px -1px 0 ${stroke}, 1px -1px 0 ${stroke}, -1px 1px 0 ${stroke}, 1px 1px 0 ${stroke}, 0 2px 4px rgba(0,0,0,0.6)`;
+      } else {
+        display.style.textShadow = "none";
+      }
+    }
+
+    if (t.id === selectedTextId) {
+      syncSelectedTextControls();
+    }
+  }
+
+  function syncSelectedTextControls() {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+
+    textContentInput.value = t.text;
+    textSizeSlider.value = t.fontSize;
+    textSizeVal.textContent = t.fontSize + "px";
+
+    textColorPicker.value = t.color;
+    textColorVal.textContent = t.color;
+
+    document.querySelectorAll(".color-swatches .color-dot").forEach(dot => {
+      dot.classList.toggle("active", dot.dataset.color.toLowerCase() === t.color.toLowerCase());
+    });
+
+    btnAlignLeft.classList.toggle("active", t.align === "left");
+    btnAlignCenter.classList.toggle("active", t.align === "center");
+    btnAlignRight.classList.toggle("active", t.align === "right");
+
+    toggleBoldBtn.classList.toggle("active", t.bold);
+    toggleOutlineBtn.classList.toggle("active", t.outline);
+    textBgSelect.value = t.bgColor;
+
+    const wPct = Math.round(t.w * 1000) / 10;
+    const hPct = Math.round(t.h * 1000) / 10;
+    const xPct = Math.round(t.x * 1000) / 10;
+    const yPct = Math.round(t.y * 1000) / 10;
+
+    textWidthSlider.value = wPct;
+    textHeightSlider.value = hPct;
+    textXSlider.value = xPct;
+    textYSlider.value = yPct;
+
+    textWVal.textContent = wPct + "%";
+    textHVal.textContent = hPct + "%";
+    textXVal.textContent = xPct + "%";
+    textYVal.textContent = yPct + "%";
+  }
+
+  function createTextElement(t) {
+    const box = document.createElement("div");
+    box.className = "text-box stage-element";
+    box.dataset.id = t.id;
+    box.title = "Text Box: Drag to move. Drag 8 handles to freely resize. Double-click to edit text.";
+
+    const bubble = document.createElement("button");
+    bubble.type = "button";
+    bubble.className = "element-remove-bubble";
+    bubble.title = "Remove text box";
+    bubble.innerHTML = "&times;";
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "text-content-wrapper";
+
+    const display = document.createElement("div");
+    display.className = "text-display";
+    display.contentEditable = "true";
+    display.spellcheck = false;
+
+    display.addEventListener("input", () => {
+      t.text = display.innerText;
+      textContentInput.value = t.text;
+      renderTextsTray();
+      settingsChanged();
+    });
+
+    wrapper.appendChild(display);
+    box.appendChild(bubble);
+    box.appendChild(wrapper);
+
+    // 8 free resize handles
+    const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+    handles.forEach(h => {
+      const hEl = document.createElement("div");
+      hEl.className = `handle thandle handle-${h}`;
+      hEl.dataset.thandle = h;
+      box.appendChild(hEl);
+    });
+
+    textLayersGroup.appendChild(box);
+    t.element = box;
+    placeText(t);
+  }
+
+  function addTextBox() {
+    const count = textItems.length;
+    const newText = {
+      id: "text_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
+      text: "Your text here",
+      x: 0.1,
+      y: Math.min(0.75, 0.25 + (count * 0.08)),
+      w: 0.8,
+      h: 0.1,
+      fontSize: 22,
+      color: "#ffffff",
+      align: "center",
+      bold: true,
+      outline: true,
+      bgColor: "transparent"
+    };
+
+    textItems.push(newText);
+    createTextElement(newText);
+    updateTextsUI();
+    selectText(newText.id);
+    settingsChanged();
+    setStatus("Added new text box. Drag or resize freely!");
+  }
+
+  function removeText(id) {
+    const idx = textItems.findIndex(t => t.id === id);
+    if (idx === -1) return;
+    const t = textItems[idx];
+    if (t.element && t.element.parentNode) {
+      t.element.parentNode.removeChild(t.element);
+    }
+    textItems.splice(idx, 1);
+    if (selectedTextId === id) {
+      selectedTextId = textItems.length > 0 ? textItems[Math.max(0, idx - 1)].id : null;
+    }
+    updateTextsUI();
+    settingsChanged();
+    setStatus("Text box removed.");
+  }
+
+  addTextBoxBtn.addEventListener("click", addTextBox);
+  removeSelectedTextBtn.addEventListener("click", () => {
+    if (selectedTextId) removeText(selectedTextId);
+  });
+
+  textContentInput.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.text = textContentInput.value;
+    placeText(t);
+    renderTextsTray();
+    settingsChanged();
+  });
+
+  textSizeSlider.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.fontSize = parseInt(textSizeSlider.value, 10);
+    placeText(t);
+    settingsChanged();
+  });
+
+  textColorPicker.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.color = textColorPicker.value;
+    placeText(t);
+    settingsChanged();
+  });
+
+  document.querySelectorAll(".color-swatches .color-dot").forEach(dot => {
+    dot.addEventListener("click", () => {
+      const t = textItems.find(item => item.id === selectedTextId);
+      if (!t) return;
+      t.color = dot.dataset.color;
+      placeText(t);
+      settingsChanged();
+    });
+  });
+
+  btnAlignLeft.addEventListener("click", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.align = "left";
+    placeText(t);
+    settingsChanged();
+  });
+
+  btnAlignCenter.addEventListener("click", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.align = "center";
+    placeText(t);
+    settingsChanged();
+  });
+
+  btnAlignRight.addEventListener("click", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.align = "right";
+    placeText(t);
+    settingsChanged();
+  });
+
+  toggleBoldBtn.addEventListener("click", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.bold = !t.bold;
+    placeText(t);
+    settingsChanged();
+  });
+
+  toggleOutlineBtn.addEventListener("click", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.outline = !t.outline;
+    placeText(t);
+    settingsChanged();
+  });
+
+  textBgSelect.addEventListener("change", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.bgColor = textBgSelect.value;
+    placeText(t);
+    settingsChanged();
+  });
+
+  textWidthSlider.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.w = parseFloat(textWidthSlider.value) / 100;
+    placeText(t);
+    settingsChanged();
+  });
+
+  textHeightSlider.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.h = parseFloat(textHeightSlider.value) / 100;
+    placeText(t);
+    settingsChanged();
+  });
+
+  textXSlider.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.x = parseFloat(textXSlider.value) / 100;
+    placeText(t);
+    settingsChanged();
+  });
+
+  textYSlider.addEventListener("input", () => {
+    const t = textItems.find(item => item.id === selectedTextId);
+    if (!t) return;
+    t.y = parseFloat(textYSlider.value) / 100;
+    placeText(t);
+    settingsChanged();
+  });
+
+  // =========================================================================
+  // UNIFIED STAGE INTERACTIONS: DRAGGING & 8-HANDLE FREE RESIZING
+  // =========================================================================
+
+  let activeTarget = null; // "video" | "image" | "text"
+  let actionType = null;   // "drag" | "resize"
+  let activeHandle = null;
+  let activeItemId = null;
+  let startX = 0, startY = 0;
+  let startBox = { x: 0, y: 0, w: 0, h: 0 };
+  let startAspect = 1;
+
+  stage.addEventListener("pointerdown", e => {
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+
+    // 1. Remove bubble clicked?
+    const bubbleEl = e.target.closest(".element-remove-bubble");
+    if (bubbleEl) {
+      e.stopPropagation();
+      const parentBox = bubbleEl.closest(".stage-element");
+      if (parentBox) {
+        if (parentBox.classList.contains("image-box")) removeImage(parentBox.dataset.id);
+        else if (parentBox.classList.contains("text-box")) removeText(parentBox.dataset.id);
+      }
+      return;
+    }
+
+    // 2. Video handle clicked?
+    const vhandleEl = e.target.closest(".vhandle");
+    if (vhandleEl) {
+      selectLayer("video");
+      activeTarget = "video";
+      actionType = "resize";
+      activeHandle = vhandleEl.dataset.vhandle;
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...videoPos };
+      startAspect = (videoPos.w * s.width) / (videoPos.h * s.height);
+      videoContainer.classList.add("resizing");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+
+    // 3. Image handle clicked?
+    const lhandleEl = e.target.closest(".lhandle");
+    if (lhandleEl) {
+      const imgBox = lhandleEl.closest(".image-box");
+      const imgId = imgBox.dataset.id;
+      selectImage(imgId);
+      const img = images.find(i => i.id === imgId);
+      activeTarget = "image";
+      activeItemId = imgId;
+      actionType = "resize";
+      activeHandle = lhandleEl.dataset.handle;
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...img };
+      startAspect = (img.w * s.width) / (img.h * s.height);
+      imgBox.classList.add("resizing");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+
+    // 4. Text handle clicked?
+    const thandleEl = e.target.closest(".thandle");
+    if (thandleEl) {
+      const textBox = thandleEl.closest(".text-box");
+      const textId = textBox.dataset.id;
+      selectText(textId);
+      const t = textItems.find(item => item.id === textId);
+      activeTarget = "text";
+      activeItemId = textId;
+      actionType = "resize";
+      activeHandle = thandleEl.dataset.thandle;
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...t };
+      textBox.classList.add("resizing");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+
+    // 5. Image box clicked?
+    const imgBox = e.target.closest(".image-box");
+    if (imgBox) {
+      const imgId = imgBox.dataset.id;
+      selectImage(imgId);
+      const img = images.find(i => i.id === imgId);
+      activeTarget = "image";
+      activeItemId = imgId;
+      actionType = "drag";
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...img };
+      imgBox.classList.add("dragging");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+
+    // 6. Text box clicked?
+    const textBox = e.target.closest(".text-box");
+    if (textBox) {
+      const textId = textBox.dataset.id;
+      selectText(textId);
+      // If clicking directly into contentEditable text-display, allow typing
+      if (e.target.isContentEditable) {
+        return;
+      }
+      const t = textItems.find(item => item.id === textId);
+      activeTarget = "text";
+      activeItemId = textId;
+      actionType = "drag";
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...t };
+      textBox.classList.add("dragging");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+
+    // 7. Video container clicked?
+    const vContainer = e.target.closest("#videoContainer");
+    if (vContainer) {
+      selectLayer("video");
+      activeTarget = "video";
+      actionType = "drag";
+      startX = e.clientX;
+      startY = e.clientY;
+      startBox = { ...videoPos };
+      videoContainer.classList.add("dragging");
+      stage.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      settingsChanged();
+      return;
+    }
+  });
+
+  stage.addEventListener("pointermove", e => {
+    if (!actionType || !activeTarget) return;
+    const s = stage.getBoundingClientRect();
+    if (s.width === 0) return;
+
+    const dx = (e.clientX - startX) / s.width;
+    const dy = (e.clientY - startY) / s.height;
+
+    if (activeTarget === "video") {
+      $("mode").value = "custom";
+      if (actionType === "drag") {
+        videoPos.x = startBox.x + dx;
+        videoPos.y = startBox.y + dy;
+        placeVideo();
+      } else if (actionType === "resize") {
+        const isCorner = ["nw", "ne", "se", "sw"].includes(activeHandle);
+        const shouldLock = isCorner && (e.shiftKey ? !videoLockAspectRatio : videoLockAspectRatio);
+
+        let newX = startBox.x, newY = startBox.y, newW = startBox.w, newH = startBox.h;
+
+        if (!shouldLock) {
+          if (activeHandle.includes("e")) newW = startBox.w + dx;
+          if (activeHandle.includes("w")) { newW = startBox.w - dx; newX = startBox.x + dx; }
+          if (activeHandle.includes("s")) newH = startBox.h + dy;
+          if (activeHandle.includes("n")) { newH = startBox.h - dy; newY = startBox.y + dy; }
+        } else {
+          const stageAspect = s.width / s.height;
+          let deltaW = dx;
+          if (activeHandle === "se") {
+            deltaW = Math.max(dx, dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newH = (newW * stageAspect) / startAspect;
+          } else if (activeHandle === "sw") {
+            deltaW = Math.max(-dx, dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newX = startBox.x + (startBox.w - newW);
+            newH = (newW * stageAspect) / startAspect;
+          } else if (activeHandle === "ne") {
+            deltaW = Math.max(dx, -dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newH = (newW * stageAspect) / startAspect;
+            newY = startBox.y + (startBox.h - newH);
+          } else if (activeHandle === "nw") {
+            deltaW = Math.max(-dx, -dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newX = startBox.x + (startBox.w - newW);
+            newH = (newW * stageAspect) / startAspect;
+            newY = startBox.y + (startBox.h - newH);
+          }
+        }
+
+        if (newW >= 0.05 && newH >= 0.05) {
+          videoPos.w = newW;
+          videoPos.h = newH;
+          videoPos.x = newX;
+          videoPos.y = newY;
+          placeVideo();
+        }
+      }
+    } else if (activeTarget === "image") {
+      const img = images.find(i => i.id === activeItemId);
+      if (!img) return;
+
+      if (actionType === "drag") {
+        img.x = startBox.x + dx;
+        img.y = startBox.y + dy;
+        placeImage(img);
+      } else if (actionType === "resize") {
+        const isCorner = ["nw", "ne", "se", "sw"].includes(activeHandle);
+        const shouldLock = isCorner && (e.shiftKey ? !img.lockAspectRatio : img.lockAspectRatio);
+
+        let newX = startBox.x, newY = startBox.y, newW = startBox.w, newH = startBox.h;
+
+        if (!shouldLock) {
+          if (activeHandle.includes("e")) newW = startBox.w + dx;
+          if (activeHandle.includes("w")) { newW = startBox.w - dx; newX = startBox.x + dx; }
+          if (activeHandle.includes("s")) newH = startBox.h + dy;
+          if (activeHandle.includes("n")) { newH = startBox.h - dy; newY = startBox.y + dy; }
+        } else {
+          const stageAspect = s.width / s.height;
+          let deltaW = dx;
+          if (activeHandle === "se") {
+            deltaW = Math.max(dx, dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newH = (newW * stageAspect) / startAspect;
+          } else if (activeHandle === "sw") {
+            deltaW = Math.max(-dx, dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newX = startBox.x + (startBox.w - newW);
+            newH = (newW * stageAspect) / startAspect;
+          } else if (activeHandle === "ne") {
+            deltaW = Math.max(dx, -dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newH = (newW * stageAspect) / startAspect;
+            newY = startBox.y + (startBox.h - newH);
+          } else if (activeHandle === "nw") {
+            deltaW = Math.max(-dx, -dy / stageAspect * startAspect);
+            newW = startBox.w + deltaW;
+            newX = startBox.x + (startBox.w - newW);
+            newH = (newW * stageAspect) / startAspect;
+            newY = startBox.y + (startBox.h - newH);
+          }
+        }
+
+        if (newW >= 0.04 && newH >= 0.02) {
+          img.w = newW;
+          img.h = newH;
+          img.x = newX;
+          img.y = newY;
+          placeImage(img);
+        }
+      }
+    } else if (activeTarget === "text") {
+      const t = textItems.find(item => item.id === activeItemId);
+      if (!t) return;
+
+      if (actionType === "drag") {
+        t.x = startBox.x + dx;
+        t.y = startBox.y + dy;
+        placeText(t);
+      } else if (actionType === "resize") {
+        // Free Sizing for text box
+        let newX = startBox.x, newY = startBox.y, newW = startBox.w, newH = startBox.h;
+        if (activeHandle.includes("e")) newW = startBox.w + dx;
+        if (activeHandle.includes("w")) { newW = startBox.w - dx; newX = startBox.x + dx; }
+        if (activeHandle.includes("s")) newH = startBox.h + dy;
+        if (activeHandle.includes("n")) { newH = startBox.h - dy; newY = startBox.y + dy; }
+
+        if (newW >= 0.1 && newH >= 0.03) {
+          t.w = newW;
+          t.h = newH;
+          t.x = newX;
+          t.y = newY;
+          placeText(t);
+        }
+      }
+    }
+  });
+
+  const stopUnifiedStageAction = () => {
+    if (!actionType) return;
+    videoContainer.classList.remove("dragging", "resizing");
+    document.querySelectorAll(".image-box, .text-box").forEach(el => {
+      el.classList.remove("dragging", "resizing");
+    });
+    actionType = null;
+    activeHandle = null;
+    activeTarget = null;
+    activeItemId = null;
+  };
+
+  stage.addEventListener("pointerup", stopUnifiedStageAction);
+  stage.addEventListener("pointercancel", stopUnifiedStageAction);
+
+  // Double click on images to open crop modal
+  imageLayersGroup.addEventListener("dblclick", e => {
+    const imgBox = e.target.closest(".image-box");
+    if (imgBox) {
+      e.stopPropagation();
+      openCropper(imgBox.dataset.id);
+    }
+  });
+
+  // Delete key shortcut
+  window.addEventListener("keydown", e => {
+    if (e.key === "Delete" || e.key === "Backspace") {
+      const tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || e.target.isContentEditable) return;
+      if (activeLayer === "images" && selectedImageId) {
+        removeImage(selectedImageId);
+      } else if (activeLayer === "text" && selectedTextId) {
+        removeText(selectedTextId);
+      }
+    }
+  });
+
+  vid.addEventListener("loadedmetadata", () => {
+    fitVideoToCanvas();
+  });
+
+  // =========================================================================
+  // STEP 1: LOAD VIDEO
+  // =========================================================================
+  $("load").addEventListener("click", async () => {
+    $("editor").hidden = true;
+    setStatus("Downloading… this can take a few seconds.");
+    $("load").disabled = true;
+    try {
+      const res = await fetch("/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: $("url").value }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Something went wrong");
+      job = data.job;
+      vid.src = `/source/${job}`;
+      blurPreview.src = `/source/${job}`;
+      $("editor").hidden = false;
+      $("download").hidden = true;
+
+      // Reset video crop
+      videoCrop = { x: 0, y: 0, w: 1, h: 1 };
+      updateVideoCropBadge();
+
+      // If no images exist, add default logo automatically
+      if (images.length === 0) {
+        addImageToState({
+          filename: "default",
+          url: "/logo?t=" + Date.now(),
+          name: "Default Logo"
+        });
+      }
+      selectLayer("video");
+      setStatus("Video loaded. Drag, size, add images and text overlays!");
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      $("load").disabled = false;
+    }
+  });
+
+  $("bg").addEventListener("input", () => {
+    stage.style.background = $("bg").value;
+    settingsChanged();
+  });
+
+  $("blurBackground").addEventListener("change", () => {
+    $("blurAmount").disabled = !$("blurBackground").checked;
+    blurPreview.style.display = $("blurBackground").checked ? "block" : "none";
+    settingsChanged();
+  });
+  $("blurAmount").addEventListener("input", () => {
+    blurPreview.style.filter = `blur(${Number($("blurAmount").value) / 4}px)`;
+    settingsChanged();
+  });
+
+  $("mode").addEventListener("change", () => {
+    if ($("mode").value === "crop") fillVideoToCanvas();
+    else if ($("mode").value === "fit") fitVideoToCanvas();
+    settingsChanged();
+  });
+
+  // =========================================================================
+  // VIDEO CROP MODAL & INTERACTIVE CROPPING
+  // =========================================================================
+  const videoCropModal = $("videoCropModal");
+  const videoCropStage = $("videoCropStage");
+  const videoCropPlayer = $("videoCropPlayer");
+  const videoCropBox = $("videoCropBox");
+  const videoCropStatsText = $("videoCropStatsText");
+  const videoCropDimensions = $("videoCropDimensions");
+  const vPlayPauseBtn = $("vPlayPauseBtn");
+  const vScrubber = $("vScrubber");
+  const vTimeDisplay = $("vTimeDisplay");
+
+  let vCropState = { x: 0, y: 0, w: 1, h: 1 };
+  let vCropDragMode = null;
+  let vCropStartPointer = { x: 0, y: 0 };
+  let vCropStartBox = { x: 0, y: 0, w: 0, h: 0 };
+  let vCropRatioPreset = "free";
+  let vImgBounds = { w: 0, h: 0 };
+
+  function openVideoCropper() {
+    if (!job) return;
+    videoCropPlayer.src = `/source/${job}`;
+    vCropState = { ...videoCrop };
+
+    document.querySelectorAll("#videoCropPresets .preset-btn").forEach(b => b.classList.remove("active"));
+    const freeBtn = document.querySelector('#videoCropPresets .preset-btn[data-vratio="free"]');
+    if (freeBtn) freeBtn.classList.add("active");
+    vCropRatioPreset = "free";
+
+    videoCropModal.hidden = false;
+    videoCropPlayer.onloadedmetadata = () => {
+      initVideoCropStage();
+      updateVideoCropBoxDOM();
+    };
+  }
+
+  function closeVideoCropper() {
+    videoCropModal.hidden = true;
+    videoCropPlayer.pause();
+    videoCropPlayer.src = "";
+  }
+
+  function initVideoCropStage() {
+    const maxWidth = 560;
+    const maxHeight = 340;
+    const natW = videoCropPlayer.videoWidth || 1080;
+    const natH = videoCropPlayer.videoHeight || 1920;
+
+    let dispW = maxWidth;
+    let dispH = (dispW * natH) / natW;
+    if (dispH > maxHeight) {
+      dispH = maxHeight;
+      dispW = (dispH * natW) / natH;
+    }
+
+    vImgBounds = { w: dispW, h: dispH };
+    videoCropStage.style.width = dispW + "px";
+    videoCropStage.style.height = dispH + "px";
+    videoCropPlayer.style.width = dispW + "px";
+    videoCropPlayer.style.height = dispH + "px";
+    updateVideoCropBoxDOM();
+  }
+
+  function updateVideoCropBoxDOM() {
+    const bx = Math.round(vCropState.x * vImgBounds.w);
+    const by = Math.round(vCropState.y * vImgBounds.h);
+    const bw = Math.round(vCropState.w * vImgBounds.w);
+    const bh = Math.round(vCropState.h * vImgBounds.h);
+
+    videoCropBox.style.left = bx + "px";
+    videoCropBox.style.top = by + "px";
+    videoCropBox.style.width = bw + "px";
+    videoCropBox.style.height = bh + "px";
+
+    const natW = videoCropPlayer.videoWidth || 1080;
+    const natH = videoCropPlayer.videoHeight || 1920;
+    const realW = Math.round(vCropState.w * natW);
+    const realH = Math.round(vCropState.h * natH);
+    videoCropDimensions.textContent = `${realW} × ${realH} px (${Math.round(vCropState.w * 100)}% × ${Math.round(vCropState.h * 100)}%)`;
+
+    if (vCropRatioPreset === "free") {
+      videoCropStatsText.textContent = "Free crop: Drag any edge or corner freely";
+    } else {
+      videoCropStatsText.textContent = `Aspect Ratio: ${vCropRatioPreset.toUpperCase()}`;
+    }
+  }
+
+  document.querySelectorAll("#videoCropPresets .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#videoCropPresets .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      vCropRatioPreset = btn.dataset.vratio;
+
+      if (vCropRatioPreset !== "free") {
+        applyVideoPresetRatio(vCropRatioPreset);
+      } else {
+        updateVideoCropBoxDOM();
+      }
+    });
+  });
+
+  function applyVideoPresetRatio(ratioKey) {
+    const natW = videoCropPlayer.videoWidth || 1080;
+    const natH = videoCropPlayer.videoHeight || 1920;
+    let targetRatio = 1.0;
+
+    if (ratioKey === "original") targetRatio = natW / natH;
+    else if (ratioKey === "9:16") targetRatio = 9 / 16;
+    else if (ratioKey === "1:1") targetRatio = 1.0;
+    else if (ratioKey === "4:3") targetRatio = 4 / 3;
+    else if (ratioKey === "16:9") targetRatio = 16 / 9;
+
+    let newW = vCropState.w;
+    let newH = (newW * natW) / (natH * targetRatio);
+
+    if (newH > 1.0) {
+      newH = 1.0;
+      newW = (newH * natH * targetRatio) / natW;
+    }
+    if (newW > 1.0) {
+      newW = 1.0;
+      newH = (newW * natW) / (natH * targetRatio);
+    }
+
+    vCropState.w = Math.min(newW, 1.0);
+    vCropState.h = Math.min(newH, 1.0);
+    vCropState.x = Math.min(vCropState.x, 1 - vCropState.w);
+    vCropState.y = Math.min(vCropState.y, 1 - vCropState.h);
+    updateVideoCropBoxDOM();
+  }
+
+  videoCropBox.addEventListener("pointerdown", e => {
+    const handle = e.target.closest(".crop-handle");
+    vCropStartPointer = { x: e.clientX, y: e.clientY };
+    vCropStartBox = { ...vCropState };
+
+    if (handle) {
+      vCropDragMode = handle.dataset.vhandle;
+    } else {
+      vCropDragMode = "box";
+    }
+    videoCropBox.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  videoCropBox.addEventListener("pointermove", e => {
+    if (!vCropDragMode || vImgBounds.w === 0 || vImgBounds.h === 0) return;
+
+    const dx = (e.clientX - vCropStartPointer.x) / vImgBounds.w;
+    const dy = (e.clientY - vCropStartPointer.y) / vImgBounds.h;
+
+    if (vCropDragMode === "box") {
+      vCropState.x = Math.min(Math.max(vCropStartBox.x + dx, 0), Math.max(0, 1 - vCropState.w));
+      vCropState.y = Math.min(Math.max(vCropStartBox.y + dy, 0), Math.max(0, 1 - vCropState.h));
+      updateVideoCropBoxDOM();
+    } else {
+      let newX = vCropStartBox.x, newY = vCropStartBox.y, newW = vCropStartBox.w, newH = vCropStartBox.h;
+
+      if (vCropRatioPreset === "free") {
+        if (vCropDragMode.includes("e")) newW = vCropStartBox.w + dx;
+        if (vCropDragMode.includes("w")) {
+          newW = vCropStartBox.w - dx;
+          newX = vCropStartBox.x + dx;
+        }
+        if (vCropDragMode.includes("s")) newH = vCropStartBox.h + dy;
+        if (vCropDragMode.includes("n")) {
+          newH = vCropStartBox.h - dy;
+          newY = vCropStartBox.y + dy;
+        }
+      } else {
+        const natW = videoCropPlayer.videoWidth || 1080;
+        const natH = videoCropPlayer.videoHeight || 1920;
+        let targetRatio = 1.0;
+        if (vCropRatioPreset === "original") targetRatio = natW / natH;
+        else if (vCropRatioPreset === "9:16") targetRatio = 9 / 16;
+        else if (vCropRatioPreset === "1:1") targetRatio = 1.0;
+        else if (vCropRatioPreset === "4:3") targetRatio = 4 / 3;
+        else if (vCropRatioPreset === "16:9") targetRatio = 16 / 9;
+
+        if (vCropDragMode === "se") {
+          newW = vCropStartBox.w + dx;
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (vCropDragMode === "sw") {
+          newW = vCropStartBox.w - dx;
+          newX = vCropStartBox.x + (vCropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (vCropDragMode === "ne") {
+          newW = vCropStartBox.w + dx;
+          newH = (newW * natW) / (natH * targetRatio);
+          newY = vCropStartBox.y + (vCropStartBox.h - newH);
+        } else if (vCropDragMode === "nw") {
+          newW = vCropStartBox.w - dx;
+          newX = vCropStartBox.x + (vCropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+          newY = vCropStartBox.y + (vCropStartBox.h - newH);
+        } else if (vCropDragMode === "e" || vCropDragMode === "w") {
+          newW = vCropDragMode === "e" ? vCropStartBox.w + dx : vCropStartBox.w - dx;
+          if (vCropDragMode === "w") newX = vCropStartBox.x + (vCropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (vCropDragMode === "s" || vCropDragMode === "n") {
+          newH = vCropDragMode === "s" ? vCropStartBox.h + dy : vCropStartBox.h - dy;
+          if (vCropDragMode === "n") newY = vCropStartBox.y + (vCropStartBox.h - newH);
+          newW = (newH * natH * targetRatio) / natW;
+        }
+      }
+
+      if (newW >= 0.05 && newH >= 0.05 && newX >= 0 && newY >= 0 && (newX + newW) <= 1.0001 && (newY + newH) <= 1.0001) {
+        vCropState.x = newX;
+        vCropState.y = newY;
+        vCropState.w = newW;
+        vCropState.h = newH;
+        updateVideoCropBoxDOM();
+      }
+    }
+  });
+
+  const stopVCropDrag = () => { vCropDragMode = null; };
+  videoCropBox.addEventListener("pointerup", stopVCropDrag);
+  videoCropBox.addEventListener("pointercancel", stopVCropDrag);
+
+  $("resetVideoCropBoxBtn").addEventListener("click", () => {
+    vCropState = { x: 0, y: 0, w: 1, h: 1 };
+    document.querySelectorAll("#videoCropPresets .preset-btn").forEach(b => b.classList.remove("active"));
+    const freeBtn = document.querySelector('#videoCropPresets .preset-btn[data-vratio="free"]');
+    if (freeBtn) freeBtn.classList.add("active");
+    vCropRatioPreset = "free";
+    updateVideoCropBoxDOM();
+  });
+
+  $("openVideoCropBtn").addEventListener("click", openVideoCropper);
+  $("closeVideoCropModal").addEventListener("click", closeVideoCropper);
+  $("cancelVideoCropBtn").addEventListener("click", closeVideoCropper);
+  $("videoModalBackdrop").addEventListener("click", closeVideoCropper);
+
+  $("applyVideoCropBtn").addEventListener("click", () => {
+    videoCrop = { ...vCropState };
+    closeVideoCropper();
+    updateVideoCropBadge();
+    if (videoLockAspectRatio) {
+      fitVideoHeightToWidth();
+    } else {
+      placeVideo();
+    }
+    settingsChanged();
+    setStatus("Video crop applied!");
+  });
+
+  // Video scrubber controls
+  vPlayPauseBtn.addEventListener("click", () => {
+    if (videoCropPlayer.paused) {
+      videoCropPlayer.play();
+      vPlayPauseBtn.textContent = "⏸ Pause";
+    } else {
+      videoCropPlayer.pause();
+      vPlayPauseBtn.textContent = "▶ Play";
+    }
+  });
+
+  function formatTime(sec) {
+    sec = Math.floor(sec || 0);
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+  }
+
+  videoCropPlayer.addEventListener("timeupdate", () => {
+    if (!videoCropPlayer.duration) return;
+    const pct = (videoCropPlayer.currentTime / videoCropPlayer.duration) * 100;
+    vScrubber.value = pct;
+    vTimeDisplay.textContent = `${formatTime(videoCropPlayer.currentTime)} / ${formatTime(videoCropPlayer.duration)}`;
+  });
+
+  vScrubber.addEventListener("input", () => {
+    if (!videoCropPlayer.duration) return;
+    videoCropPlayer.pause();
+    vPlayPauseBtn.textContent = "▶ Play";
+    videoCropPlayer.currentTime = (parseFloat(vScrubber.value) / 100) * videoCropPlayer.duration;
+  });
+
+  // =========================================================================
+  // IMAGE FREE CROP MODAL (WORKS FOR ANY SELECTED IMAGE)
+  // =========================================================================
+  const cropModal = $("cropModal");
+  const cropStage = $("cropStage");
+  const cropImg = $("cropImg");
+  const cropBox = $("cropBox");
+  const cropStatsText = $("cropStatsText");
+  const cropDimensions = $("cropDimensions");
+
+  let croppingImageId = null;
+  let cropState = { x: 0, y: 0, w: 1, h: 1 };
+  let cropDragMode = null;
+  let cropStartPointer = { x: 0, y: 0 };
+  let cropStartBox = { x: 0, y: 0, w: 0, h: 0 };
+  let cropRatioPreset = "free";
+  let imgBounds = { w: 0, h: 0 };
+
+  function openCropper(imgId) {
+    const img = images.find(i => i.id === imgId) || images[0];
+    if (!img) return;
+
+    croppingImageId = img.id;
+    cropImg.src = img.url;
+    cropState = { ...(img.crop || { x: 0, y: 0, w: 1, h: 1 }) };
+
+    document.querySelectorAll(".crop-presets:not(#videoCropPresets) .preset-btn").forEach(b => b.classList.remove("active"));
+    const freeBtn = document.querySelector('.crop-presets:not(#videoCropPresets) .preset-btn[data-ratio="free"]');
+    if (freeBtn) freeBtn.classList.add("active");
+    cropRatioPreset = "free";
+
+    cropModal.hidden = false;
+    if (cropImg.complete && cropImg.naturalWidth) {
+      initCropStage();
+      updateCropBoxDOM();
+    } else {
+      cropImg.onload = () => {
+        initCropStage();
+        updateCropBoxDOM();
+      };
+    }
+  }
+
+  function closeCropper() {
+    cropModal.hidden = true;
+    croppingImageId = null;
+  }
+
+  function initCropStage() {
+    const maxWidth = 560;
+    const maxHeight = 340;
+    const natW = cropImg.naturalWidth || 1;
+    const natH = cropImg.naturalHeight || 1;
+
+    let dispW = maxWidth;
+    let dispH = (dispW * natH) / natW;
+    if (dispH > maxHeight) {
+      dispH = maxHeight;
+      dispW = (dispH * natW) / natH;
+    }
+
+    imgBounds = { w: dispW, h: dispH };
+    cropStage.style.width = dispW + "px";
+    cropStage.style.height = dispH + "px";
+    cropImg.style.width = dispW + "px";
+    cropImg.style.height = dispH + "px";
+    updateCropBoxDOM();
+  }
+
+  function updateCropBoxDOM() {
+    const bx = Math.round(cropState.x * imgBounds.w);
+    const by = Math.round(cropState.y * imgBounds.h);
+    const bw = Math.round(cropState.w * imgBounds.w);
+    const bh = Math.round(cropState.h * imgBounds.h);
+
+    cropBox.style.left = bx + "px";
+    cropBox.style.top = by + "px";
+    cropBox.style.width = bw + "px";
+    cropBox.style.height = bh + "px";
+
+    const natW = cropImg.naturalWidth || 1;
+    const natH = cropImg.naturalHeight || 1;
+    const realW = Math.round(cropState.w * natW);
+    const realH = Math.round(cropState.h * natH);
+    cropDimensions.textContent = `${realW} × ${realH} px (${Math.round(cropState.w * 100)}% × ${Math.round(cropState.h * 100)}%)`;
+
+    if (cropRatioPreset === "free") {
+      cropStatsText.textContent = "Free Crop: Drag any edge or corner freely";
+    } else {
+      cropStatsText.textContent = `Aspect Ratio: ${cropRatioPreset.toUpperCase()}`;
+    }
+  }
+
+  document.querySelectorAll(".crop-presets:not(#videoCropPresets) .preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".crop-presets:not(#videoCropPresets) .preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      cropRatioPreset = btn.dataset.ratio;
+
+      if (cropRatioPreset !== "free") {
+        applyPresetRatio(cropRatioPreset);
+      } else {
+        updateCropBoxDOM();
+      }
+    });
+  });
+
+  function applyPresetRatio(ratioKey) {
+    const natW = cropImg.naturalWidth || 1;
+    const natH = cropImg.naturalHeight || 1;
+    let targetRatio = 1.0;
+
+    if (ratioKey === "original") targetRatio = natW / natH;
+    else if (ratioKey === "1:1") targetRatio = 1.0;
+    else if (ratioKey === "4:3") targetRatio = 4 / 3;
+    else if (ratioKey === "16:9") targetRatio = 16 / 9;
+    else if (ratioKey === "9:16") targetRatio = 9 / 16;
+
+    let newW = cropState.w;
+    let newH = (newW * natW) / (natH * targetRatio);
+
+    if (newH > 1.0) {
+      newH = 1.0;
+      newW = (newH * natH * targetRatio) / natW;
+    }
+    if (newW > 1.0) {
+      newW = 1.0;
+      newH = (newW * natW) / (natH * targetRatio);
+    }
+
+    cropState.w = Math.min(newW, 1.0);
+    cropState.h = Math.min(newH, 1.0);
+    cropState.x = Math.min(cropState.x, 1 - cropState.w);
+    cropState.y = Math.min(cropState.y, 1 - cropState.h);
+    updateCropBoxDOM();
+  }
+
+  cropBox.addEventListener("pointerdown", e => {
+    const handle = e.target.closest(".crop-handle");
+    cropStartPointer = { x: e.clientX, y: e.clientY };
+    cropStartBox = { ...cropState };
+    cropDragMode = handle ? handle.dataset.handle : "box";
+    cropBox.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  cropBox.addEventListener("pointermove", e => {
+    if (!cropDragMode || imgBounds.w === 0 || imgBounds.h === 0) return;
+
+    const dx = (e.clientX - cropStartPointer.x) / imgBounds.w;
+    const dy = (e.clientY - cropStartPointer.y) / imgBounds.h;
+
+    if (cropDragMode === "box") {
+      cropState.x = Math.min(Math.max(cropStartBox.x + dx, 0), Math.max(0, 1 - cropState.w));
+      cropState.y = Math.min(Math.max(cropStartBox.y + dy, 0), Math.max(0, 1 - cropState.h));
+      updateCropBoxDOM();
+    } else {
+      let newX = cropStartBox.x, newY = cropStartBox.y, newW = cropStartBox.w, newH = cropStartBox.h;
+
+      if (cropRatioPreset === "free") {
+        if (cropDragMode.includes("e")) newW = cropStartBox.w + dx;
+        if (cropDragMode.includes("w")) {
+          newW = cropStartBox.w - dx;
+          newX = cropStartBox.x + dx;
+        }
+        if (cropDragMode.includes("s")) newH = cropStartBox.h + dy;
+        if (cropDragMode.includes("n")) {
+          newH = cropStartBox.h - dy;
+          newY = cropStartBox.y + dy;
+        }
+      } else {
+        const natW = cropImg.naturalWidth || 1;
+        const natH = cropImg.naturalHeight || 1;
+        let targetRatio = 1.0;
+        if (cropRatioPreset === "original") targetRatio = natW / natH;
+        else if (cropRatioPreset === "1:1") targetRatio = 1.0;
+        else if (cropRatioPreset === "4:3") targetRatio = 4 / 3;
+        else if (cropRatioPreset === "16:9") targetRatio = 16 / 9;
+        else if (cropRatioPreset === "9:16") targetRatio = 9 / 16;
+
+        if (cropDragMode === "se") {
+          newW = cropStartBox.w + dx;
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (cropDragMode === "sw") {
+          newW = cropStartBox.w - dx;
+          newX = cropStartBox.x + (cropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (cropDragMode === "ne") {
+          newW = cropStartBox.w + dx;
+          newH = (newW * natW) / (natH * targetRatio);
+          newY = cropStartBox.y + (cropStartBox.h - newH);
+        } else if (cropDragMode === "nw") {
+          newW = cropStartBox.w - dx;
+          newX = cropStartBox.x + (cropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+          newY = cropStartBox.y + (cropStartBox.h - newH);
+        } else if (cropDragMode === "e" || cropDragMode === "w") {
+          newW = cropDragMode === "e" ? cropStartBox.w + dx : cropStartBox.w - dx;
+          if (cropDragMode === "w") newX = cropStartBox.x + (cropStartBox.w - newW);
+          newH = (newW * natW) / (natH * targetRatio);
+        } else if (cropDragMode === "s" || cropDragMode === "n") {
+          newH = cropDragMode === "s" ? cropStartBox.h + dy : cropStartBox.h - dy;
+          if (cropDragMode === "n") newY = cropStartBox.y + (cropStartBox.h - newH);
+          newW = (newH * natH * targetRatio) / natW;
+        }
+      }
+
+      if (newW >= 0.05 && newH >= 0.05 && newX >= 0 && newY >= 0 && (newX + newW) <= 1.0001 && (newY + newH) <= 1.0001) {
+        cropState.x = newX;
+        cropState.y = newY;
+        cropState.w = newW;
+        cropState.h = newH;
+        updateCropBoxDOM();
+      }
+    }
+  });
+
+  const stopCropDrag = () => { cropDragMode = null; };
+  cropBox.addEventListener("pointerup", stopCropDrag);
+  cropBox.addEventListener("pointercancel", stopCropDrag);
+
+  $("resetCropBoxBtn").addEventListener("click", () => {
+    cropState = { x: 0, y: 0, w: 1, h: 1 };
+    document.querySelectorAll(".crop-presets:not(#videoCropPresets) .preset-btn").forEach(b => b.classList.remove("active"));
+    const freeBtn = document.querySelector('.crop-presets:not(#videoCropPresets) .preset-btn[data-ratio="free"]');
+    if (freeBtn) freeBtn.classList.add("active");
+    cropRatioPreset = "free";
+    updateCropBoxDOM();
+  });
+
+  $("closeCropModal").addEventListener("click", closeCropper);
+  $("cancelCropBtn").addEventListener("click", closeCropper);
+  $("modalBackdrop").addEventListener("click", closeCropper);
+
+  $("applyCropBtn").addEventListener("click", () => {
+    const img = images.find(i => i.id === croppingImageId);
+    if (img) {
+      img.crop = { ...cropState };
+      if (img.lockAspectRatio) {
+        fitImageHeightToWidth(img);
+      } else {
+        placeImage(img);
+      }
+      syncSelectedImageControls();
+    }
+    closeCropper();
+    settingsChanged();
+    setStatus("Image crop applied. Drag or resize freely!");
+  });
+
+  // =========================================================================
+  // STEP 3: EXPORT VIDEO
+  // =========================================================================
+  $("export").addEventListener("click", async () => {
+    $("download").hidden = true;
+    setStatus("Exporting… this can take up to a minute.");
+    $("export").disabled = true;
+    try {
+      const res = await fetch("/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          job,
+          // Video placement & crop
+          video_x: videoPos.x,
+          video_y: videoPos.y,
+          video_w: videoPos.w,
+          video_h: videoPos.h,
+          video_crop: isVideoCropped ? videoCrop : null,
+          // Multiple Images
+          images: images.map(img => ({
+            filename: img.filename,
+            x: img.x,
+            y: img.y,
+            w: img.w,
+            h: img.h,
+            crop: (img.crop && !(img.crop.x === 0 && img.crop.y === 0 && img.crop.w >= 0.999 && img.crop.h >= 0.999)) ? img.crop : null,
+            delay: img.delay || 0
+          })),
+          // Multiple Text Boxes
+          texts: textItems.map(t => ({
+            text: t.text,
+            x: t.x,
+            y: t.y,
+            w: t.w,
+            h: t.h,
+            font_size: t.fontSize,
+            color: t.color,
+            bg_color: t.bgColor,
+            align: t.align,
+            bold: t.bold,
+            outline: t.outline,
+            font_family: "sans-serif"
+          })),
+          mode: $("mode").value,
+          bg: $("bg").value,
+          blur_background: $("blurBackground").checked,
+          blur_amount: Number($("blurAmount").value),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Something went wrong");
+      $("download").href = `/video/${data.job}?download=1`;
+      $("download").hidden = false;
+      setStatus("Done! Click Download video.");
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      $("export").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

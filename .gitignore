@@ -1,0 +1,8 @@
+venv/
+yt-dlp.exe
+yt-dlp
+__pycache__/
+work/*
+!work/.keep
+logos/*
+!logos/.keep
