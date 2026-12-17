@@ -131,7 +131,7 @@
       border-radius: 3px;
       pointer-events: none;
     }
-    #vid, .image-clip img {
+    #vid, .image-clip img, .image-clip video {
       position: absolute;
       pointer-events: none;
       -webkit-user-drag: none;
@@ -679,6 +679,8 @@
             + Default Logo
           </button>
           <input type="file" id="imagesFileInput" accept="image/png,image/gif,image/jpeg,image/webp" multiple hidden>
+          <button type="button" class="btn btn-secondary btn-small" id="btnUploadVideos">Upload Videos</button>
+          <input type="file" id="videosFileInput" accept="video/*" multiple hidden>
         </div>
 
         <!-- Drop area for images -->
@@ -1065,6 +1067,7 @@
   // Images Controls
   const btnUploadImages = $("btnUploadImages"), btnAddDefaultLogo = $("btnAddDefaultLogo");
   const imagesFileInput = $("imagesFileInput"), imagesUploadBox = $("imagesUploadBox");
+  const videosFileInput = $("videosFileInput"), btnUploadVideos = $("btnUploadVideos");
   const imagesTray = $("imagesTray"), noImagesNotice = $("noImagesNotice");
   const selectedImageControls = $("selectedImageControls"), imgStatusBadge = $("imgStatusBadge");
   const openImageCropBtn = $("openImageCropBtn"), resetImageCropBtn = $("resetImageCropBtn");
@@ -1400,12 +1403,13 @@
       chip.className = "layer-chip" + (img.id === selectedImageId ? " active" : "");
       chip.dataset.id = img.id;
 
-      const thumb = document.createElement("img");
+      const thumb = document.createElement(img.mediaType === "video" ? "video" : "img");
       thumb.className = "layer-chip-thumb";
       thumb.src = img.url;
+      if (img.mediaType === "video") { thumb.muted = true; thumb.loop = true; thumb.autoplay = true; thumb.playsInline = true; }
 
       const label = document.createElement("span");
-      label.textContent = `Image ${idx + 1}`;
+      label.textContent = `${img.mediaType === "video" ? "Video" : "Image"} ${idx + 1}`;
 
       const del = document.createElement("span");
       del.className = "layer-chip-del";
@@ -1482,9 +1486,9 @@
   function fitImageHeightToWidth(img) {
     const s = stage.getBoundingClientRect();
     if (s.width === 0) return;
-    const imgEl = img.element ? img.element.querySelector("img") : null;
-    const natW = (imgEl && imgEl.naturalWidth) ? imgEl.naturalWidth : 1;
-    const natH = (imgEl && imgEl.naturalHeight) ? imgEl.naturalHeight : 1;
+    const imgEl = img.element ? img.element.querySelector("img, video") : null;
+    const natW = imgEl ? (imgEl.videoWidth || imgEl.naturalWidth || 1) : 1;
+    const natH = imgEl ? (imgEl.videoHeight || imgEl.naturalHeight || 1) : 1;
     const effectiveW = natW * img.crop.w;
     const effectiveH = natH * img.crop.h;
     const imageAspect = effectiveW / Math.max(1, effectiveH);
@@ -1536,16 +1540,18 @@
     const clip = document.createElement("div");
     clip.className = "image-clip";
 
-    const imgTag = document.createElement("img");
+    const imgTag = document.createElement(img.mediaType === "video" ? "video" : "img");
     imgTag.src = img.url;
     imgTag.draggable = false;
-    imgTag.alt = "layer image";
+    if (img.mediaType === "video") { imgTag.muted = true; imgTag.loop = true; imgTag.autoplay = true; imgTag.playsInline = true; }
+    else imgTag.alt = "layer image";
 
-    imgTag.addEventListener("load", () => {
+    const onMediaReady = () => {
       if (img.lockAspectRatio) {
         fitImageHeightToWidth(img);
       }
-    });
+    };
+    imgTag.addEventListener(img.mediaType === "video" ? "loadedmetadata" : "load", onMediaReady);
 
     clip.appendChild(imgTag);
     box.appendChild(bubble);
@@ -1571,6 +1577,7 @@
       id: "img_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
       filename: imgData.filename,
       url: imgData.url,
+      mediaType: imgData.mediaType || "image",
       name: imgData.name || "Image",
       x: Math.max(0.05, 0.72 - (count * 0.04) % 0.4),
       y: Math.max(0.02, 0.04 + (count * 0.04) % 0.3),
@@ -1630,6 +1637,23 @@
   btnUploadImages.addEventListener("click", () => imagesFileInput.click());
   imagesFileInput.addEventListener("change", e => {
     uploadImages(e.target.files);
+    e.target.value = "";
+  });
+
+  btnUploadVideos.addEventListener("click", () => videosFileInput.click());
+  videosFileInput.addEventListener("change", async e => {
+    const files = e.target.files;
+    if (!files || !files.length) return;
+    const form = new FormData();
+    [...files].forEach(file => form.append("videos", file));
+    try {
+      setStatus(`Uploading ${files.length} video${files.length === 1 ? "" : "s"}…`);
+      const response = await fetch("/upload-videos", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Video upload failed");
+      data.videos.forEach(item => addImageToState({ ...item, mediaType: "video" }));
+      setStatus(`Added ${data.videos.length} video${data.videos.length === 1 ? "" : "s"}.`);
+    } catch (err) { setStatus(err.message, true); }
     e.target.value = "";
   });
 
@@ -3069,7 +3093,7 @@
           video_h: videoPos.h,
           video_crop: isVideoCropped ? videoCrop : null,
           // Multiple Images
-          images: images.map(img => ({
+          images: images.filter(img => img.mediaType !== "video").map(img => ({
             filename: img.filename,
             x: img.x,
             y: img.y,
@@ -3077,6 +3101,10 @@
             h: img.h,
             crop: (img.crop && !(img.crop.x === 0 && img.crop.y === 0 && img.crop.w >= 0.999 && img.crop.h >= 0.999)) ? img.crop : null,
             delay: img.delay || 0
+          })),
+          videos: images.filter(img => img.mediaType === "video").map(clip => ({
+            filename: clip.filename,
+            x: clip.x, y: clip.y, w: clip.w, h: clip.h, delay: clip.delay || 0
           })),
           // Multiple Text Boxes
           texts: textItems.map(t => ({

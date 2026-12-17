@@ -37,10 +37,11 @@ OUT_W, OUT_H = 1080, 1920     # final size (9:16, the standard Reel size)
 LOGO_DELAY = 0.9              # default delay before an image appears
 # -----------------------------------------------------------------------------
 
-VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mpeg", ".mpg", ".3gp", ".ogv"}
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024   # max upload: 50 MB
+MAX_UPLOAD_MB = max(1, int(os.environ.get("MAX_UPLOAD_MB", "2048")))
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 
 def job_folder(job: str):
@@ -269,6 +270,7 @@ def edit_video(src: Path, dst: Path,
                video_w: float = None, video_h: float = None,
                video_crop: dict = None,
                images: list = None,
+               videos: list = None,
                texts: list = None,
                # Legacy single logo args
                x: float = None, y: float = None,
@@ -372,7 +374,16 @@ def edit_video(src: Path, dst: Path,
             t_copy["path"] = text_png
             valid_texts.append(t_copy)
 
-    total_overlays = len(valid_images) + len(valid_texts)
+    valid_videos = []
+    for item in videos or []:
+        fn = os.path.basename(str(item.get("filename", "")))
+        path = LOGOS / fn
+        if path.is_file():
+            copy = dict(item)
+            copy["path"] = path
+            valid_videos.append(copy)
+
+    total_overlays = len(valid_images) + len(valid_videos) + len(valid_texts)
 
     if total_overlays == 0:
         filter_graph = f"{base_canvas};{vid_chain};[bg][vid]overlay={target_x}:{target_y}:shortest=1[out]"
@@ -439,6 +450,25 @@ def edit_video(src: Path, dst: Path,
             curr_stream = next_stream
             input_idx += 1
 
+        # Video overlays loop for the full reel duration; source audio is ignored.
+        for i, clip in enumerate(valid_videos):
+            input_args.extend(["-stream_loop", "-1", "-i", str(clip["path"])])
+            width = max(2, round(float(clip.get("w", .3)) * OUT_W / 2) * 2)
+            height = max(2, round(float(clip.get("h", .3)) * OUT_H / 2) * 2)
+            label = f"clip_{i}"
+            delay = max(0.0, float(clip.get("delay", 0)))
+            filter_sections.append(f"[{input_idx}:v]scale={width}:{height},setsar=1,format=rgba,setpts=PTS-STARTPTS+{delay}/TB[{label}]")
+            x = round(float(clip.get("x", 0)) * OUT_W)
+            y = round(float(clip.get("y", 0)) * OUT_H)
+            opts = f"{x}:{y}:eof_action=pass"
+            if delay > 0:
+                opts += f":enable='gte(t,{delay})'"
+            is_last = (i == len(valid_videos) - 1) and (len(valid_texts) == 0)
+            next_stream = "[out]" if is_last else f"[vv_{i+1}]"
+            filter_sections.append(f"{curr_stream}[{label}]overlay={opts}{next_stream}")
+            curr_stream = next_stream
+            input_idx += 1
+
         # Overlay texts
         for j, txt in enumerate(valid_texts):
             txt_path = txt["path"]
@@ -479,7 +509,7 @@ def edit_video(src: Path, dst: Path,
 
 @app.errorhandler(413)
 def too_big(_e):
-    return jsonify(error="That file is too big (max 50 MB)."), 413
+    return jsonify(error=f"That upload is too big (max {MAX_UPLOAD_MB} MB)."), 413
 
 
 @app.get("/")
@@ -560,6 +590,33 @@ def upload_images():
         return jsonify(error="No valid PNG, GIF, JPG or WebP images found."), 400
 
     return jsonify(ok=True, images=uploaded)
+
+
+@app.post("/upload-videos")
+def upload_videos():
+    files = request.files.getlist("videos")
+    if not files:
+        return jsonify(error="No video files received."), 400
+    uploaded = []
+    for f in files:
+        ext = Path(f.filename or "").suffix.lower()
+        data = f.read()
+        if (not (f.mimetype or "").startswith("video/") and ext not in VIDEO_EXTS) or not data:
+            continue
+        file_id = f"clip_{uuid.uuid4().hex[:10]}{ext}"
+        (LOGOS / file_id).write_bytes(data)
+        uploaded.append({"filename": file_id, "name": f.filename or file_id, "url": f"/video-asset/{file_id}"})
+    if not uploaded:
+        return jsonify(error="No supported video files found."), 400
+    return jsonify(ok=True, videos=uploaded)
+
+
+@app.get("/video-asset/<filename>")
+def serve_video_asset(filename):
+    safe_name = os.path.basename(filename)
+    if not re.fullmatch(r"clip_[0-9a-f]{10}(?:\.[a-zA-Z0-9]{1,10})?", safe_name) or not (LOGOS / safe_name).is_file():
+        return "Not found", 404
+    return send_from_directory(LOGOS, safe_name)
 
 
 @app.post("/remove-logo")
@@ -705,6 +762,23 @@ def export():
                     })
 
         # Text boxes
+        parsed_videos = []
+        raw_videos = data.get("videos") or []
+        if isinstance(raw_videos, list):
+            for clip in raw_videos:
+                fn = os.path.basename(str(clip.get("filename", "")))
+                if not re.fullmatch(r"clip_[0-9a-f]{10}(?:\.[a-zA-Z0-9]{1,10})?", fn) or not (LOGOS / fn).is_file():
+                    continue
+                parsed_videos.append({
+                    "filename": fn,
+                    "x": min(max(float(clip.get("x", 0)), -.5), 1.5),
+                    "y": min(max(float(clip.get("y", 0)), -.5), 1.5),
+                    "w": min(max(float(clip.get("w", .3)), .01), 2.0),
+                    "h": min(max(float(clip.get("h", .3)), .01), 2.0),
+                    "delay": min(max(float(clip.get("delay", 0)), 0), 60),
+                })
+
+        # Text boxes
         raw_texts = data.get("texts") or []
         parsed_texts = []
         if isinstance(raw_texts, list):
@@ -762,6 +836,7 @@ def export():
             video_x=video_x, video_y=video_y, video_w=video_w, video_h=video_h,
             video_crop=video_crop,
             images=parsed_images,
+            videos=parsed_videos,
             texts=parsed_texts
         )
     except Exception as e:
